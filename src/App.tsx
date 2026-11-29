@@ -1,14 +1,16 @@
 import {
   Activity, ArrowDownToLine, ArrowUpRight, Blocks, Check, ChevronDown, ChevronRight,
   CircleHelp, Clock3, ExternalLink, Folder, FolderPlus, Globe2, KeyRound, LayoutDashboard,
-  LockKeyhole, Monitor, PanelLeftClose, PanelLeftOpen, RefreshCw, Shield, ShieldCheck, SlidersHorizontal, Sparkles,
-  Trash2, Wifi, X,
+  LockKeyhole, Monitor, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Shield, ShieldCheck, SlidersHorizontal, Sparkles, Sun,
+  Download, UserRoundPlus, Pencil, Trash2,
+  Wifi, X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { FC, FormEvent, ReactNode } from 'react';
 import taskletLogo from '../assets/icons/favicon.svg';
 
 type Section = 'home' | 'tasklet' | 'local' | 'activity';
+type Theme = 'light' | 'dark';
 type Connection = { connected: boolean; endpoint?: string; tools?: TaskletTool[] };
 
 const nav: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
@@ -23,15 +25,23 @@ function labelFor(section: Section) { return nav.find((item) => item.id === sect
 
 export default function App() {
   const [section, setSection] = useState<Section>('home');
+  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem('desk-theme') === 'dark' ? 'dark' : 'light');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
   const [connection, setConnection] = useState<Connection>({ connected: false });
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [storageMode, setStorageMode] = useState<'os-encrypted' | 'session-only'>('session-only');
-  const [appVersion, setAppVersion] = useState('1.0.1');
+  const [appVersion, setAppVersion] = useState('1.1.0');
   const [settings, setSettings] = useState<LocalSettings>({ folders: [], network: [], screenCaptureEnabled: false });
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [busy, setBusy] = useState(false);
+  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
+  const [workspaceDialog, setWorkspaceDialog] = useState<'add' | 'rename' | null>(null);
+  const [workspaceName, setWorkspaceName] = useState('');
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
+  const [updateState, setUpdateState] = useState<DesktopUpdateState>({ status: 'checking', message: 'Checking for updates…' });
+  const activeWorkspace = workspaces.find((item) => item.active) ?? workspaces[0];
 
   const loadLocal = async () => {
     try {
@@ -43,10 +53,15 @@ export default function App() {
 
   useEffect(() => {
     void window.taskletDesktop.getAppInfo().then((info) => { setAppVersion(info.version); setStorageMode(info.storageMode); }).catch(() => undefined);
+    void window.taskletDesktop.listWorkspaces().then(setWorkspaces).catch((err) => setError(errorMessage(err)));
+    void window.taskletDesktop.getUpdateState().then(setUpdateState).catch(() => undefined);
+    const unsubscribeUpdates = window.taskletDesktop.onUpdateState(setUpdateState);
     void loadLocal();
+    return unsubscribeUpdates;
   }, []);
 
   useEffect(() => { localStorage.setItem('sidebar-collapsed', String(sidebarCollapsed)); }, [sidebarCollapsed]);
+  useEffect(() => { localStorage.setItem('desk-theme', theme); }, [theme]);
 
   const connect = async () => {
     setConnecting(true); setError(null);
@@ -55,6 +70,59 @@ export default function App() {
       setConnection(result); setSection('tasklet');
     } catch (err) { setError(errorMessage(err)); }
     finally { setConnecting(false); }
+  };
+
+  const switchWorkspace = async (id: string) => {
+    if (id === activeWorkspace?.id || workspaceBusy) { setWorkspaceMenuOpen(false); return; }
+    setWorkspaceBusy(true); setWorkspaceMenuOpen(false); setError(null); setConnection({ connected: false });
+    try {
+      setWorkspaces(await window.taskletDesktop.activateWorkspace(id));
+      setSection('home');
+    } catch (err) { setError(errorMessage(err)); }
+    finally { setWorkspaceBusy(false); }
+  };
+
+  const openAddWorkspace = () => { setWorkspaceName(''); setWorkspaceDialog('add'); setWorkspaceMenuOpen(false); };
+  const openRenameWorkspace = () => { setWorkspaceName(activeWorkspace?.name ?? ''); setWorkspaceDialog('rename'); setWorkspaceMenuOpen(false); };
+  const saveWorkspace = async () => {
+    const name = workspaceName.trim();
+    if (!name || workspaceBusy) return;
+    setWorkspaceBusy(true); setError(null);
+    try {
+      if (workspaceDialog === 'add') {
+        setWorkspaces(await window.taskletDesktop.createWorkspace(name));
+        setConnection({ connected: false });
+        setWorkspaceDialog(null);
+        await window.taskletDesktop.openTaskletDashboard();
+        setSection('home');
+      } else if (activeWorkspace) {
+        setWorkspaces(await window.taskletDesktop.renameWorkspace(activeWorkspace.id, name));
+        setWorkspaceDialog(null);
+      }
+    } catch (err) { setError(errorMessage(err)); }
+    finally { setWorkspaceBusy(false); }
+  };
+
+  const removeActiveWorkspace = async () => {
+    if (!activeWorkspace || workspaces.length < 2) return;
+    if (!window.confirm(`Remove “${activeWorkspace.name}” from this device? Its saved sign-in will be deleted from this device. This will not delete the Tasklet account or its cloud data.`)) return;
+    setWorkspaceMenuOpen(false); setWorkspaceBusy(true); setError(null);
+    try {
+      const wasConnected = connection.connected;
+      const remaining = await window.taskletDesktop.removeWorkspace(activeWorkspace.id);
+      setWorkspaces(remaining); setConnection({ connected: false });
+      if (wasConnected) setSection('home');
+    } catch (err) { setError(errorMessage(err)); }
+    finally { setWorkspaceBusy(false); }
+  };
+
+  const updateAction = async () => {
+    try {
+      setError(null);
+      if (updateState.status === 'available') await window.taskletDesktop.downloadUpdate();
+      else if (updateState.status === 'downloaded') await window.taskletDesktop.installUpdate();
+      else await window.taskletDesktop.checkForUpdates();
+    } catch (err) { setError(errorMessage(err)); }
   };
 
   const disconnect = async () => {
@@ -75,10 +143,21 @@ export default function App() {
   };
 
   return (
-    <div className={`app-frame ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`app-frame theme-${theme} ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <aside className="sidebar">
-        <div className="brand"><img src={taskletLogo} alt="" /><span><b>Tasklet</b><small>DESKTOP</small></span><button className="sidebar-toggle" type="button" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button></div>
-        <div className="workspace-chip" title="Personal workspace"><div className="workspace-avatar">T</div><div><b>Personal workspace</b><small>Desktop companion</small></div><ChevronDown size={15} /></div>
+        <div className="brand"><img src={taskletLogo} alt="" /><span><b>Tasklets by: GoDesk</b></span><button className="sidebar-toggle" type="button" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button></div>
+        <div className="workspace-switcher">
+          <button className="workspace-chip" type="button" title={activeWorkspace?.name ?? 'Choose an account workspace'} aria-haspopup="menu" aria-expanded={workspaceMenuOpen} onClick={() => setWorkspaceMenuOpen((open) => !open)}>
+            <div className="workspace-avatar">{(activeWorkspace?.name ?? 'T').slice(0, 1).toUpperCase()}</div><div><b>{activeWorkspace?.name ?? 'Personal'}</b><small>{connection.connected ? 'Tasklet account connected' : 'Account workspace'}</small></div><ChevronDown size={15} />
+          </button>
+          {workspaceMenuOpen && <div className="workspace-menu" role="menu" aria-label="Account workspaces">
+            {workspaces.map((workspace) => <button key={workspace.id} className={`workspace-option ${workspace.active ? 'active' : ''}`} role="menuitemradio" aria-checked={workspace.active} type="button" disabled={workspaceBusy} onClick={() => void switchWorkspace(workspace.id)}><span className="workspace-option-avatar">{workspace.name.slice(0, 1).toUpperCase()}</span><span>{workspace.name}</span>{workspace.active && <Check size={14} />}</button>)}
+            <div className="workspace-menu-divider" />
+            <button className="workspace-option" role="menuitem" type="button" onClick={openAddWorkspace}><UserRoundPlus size={15} /> Add account workspace</button>
+            {activeWorkspace && <button className="workspace-option" role="menuitem" type="button" onClick={openRenameWorkspace}><Pencil size={14} /> Rename current</button>}
+            {activeWorkspace && <button className="workspace-option danger-option" role="menuitem" type="button" disabled={workspaces.length < 2} onClick={() => void removeActiveWorkspace()}><Trash2 size={14} /> Remove current</button>}
+          </div>}
+        </div>
         <nav className="side-nav" aria-label="Main navigation">
           <span className="nav-heading">WORKSPACE</span>
           {nav.map(({ id, label, icon: Icon }) => <button key={id} className={`nav-link ${section === id ? 'active' : ''}`} onClick={() => { setSection(id); setError(null); if (id === 'local' || id === 'activity') void loadLocal(); }} aria-label={label} title={sidebarCollapsed ? label : undefined} aria-current={section === id ? 'page' : undefined}><Icon size={17} /><span className="nav-label">{label}</span>{id === 'tasklet' && connection.connected && <span className="nav-live" />}</button>)}
@@ -91,9 +170,11 @@ export default function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <div><div className="eyebrow">TASKLET DESKTOP</div><h1>{labelFor(section)}</h1></div>
+          <div><div className="eyebrow">TASKLETS BY: GODESK</div><h1>{labelFor(section)}</h1></div>
           <div className="top-actions">
             <span className={`connection-pill ${connection.connected ? 'is-connected' : ''}`}><span className="status-dot" />{connection.connected ? 'Connected' : 'Account not connected'}</span>
+            <button className="update-button" type="button" onClick={() => void updateAction()} disabled={['checking', 'downloading', 'disabled'].includes(updateState.status)} title={updateState.message} aria-label={`App updates: ${updateState.message}`}><Download size={14} />{updateState.status === 'available' ? 'Download update' : updateState.status === 'downloaded' ? 'Restart to install' : updateState.status === 'checking' ? 'Checking…' : updateState.status === 'downloading' ? `${updateState.percent ?? 0}%` : updateState.status === 'manual' ? 'Get update' : 'Check updates'}</button>
+            <button className="icon-button theme-toggle" type="button" onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} aria-pressed={theme === 'dark'} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}</button>
             <button className="icon-button" title="Open full Tasklet dashboard in browser" onClick={() => void window.taskletDesktop.openTaskletDashboard()}><ExternalLink size={16} /></button>
           </div>
         </header>
@@ -107,6 +188,7 @@ export default function App() {
         </div>
         <footer className="footer-note"><LockKeyhole size={13} /> Your Tasklet sign-in is handled by Tasklet’s official OAuth. Local access remains off until you grant it.</footer>
       </main>
+      {workspaceDialog && <div className="modal-shade" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !workspaceBusy) setWorkspaceDialog(null); }}><section className="confirm-modal workspace-modal" role="dialog" aria-modal="true" aria-labelledby="workspace-modal-title"><div className="modal-icon"><UserRoundPlus size={19} /></div><h3 id="workspace-modal-title">{workspaceDialog === 'add' ? 'Add account workspace' : 'Rename workspace'}</h3><p>{workspaceDialog === 'add' ? 'Sign in with the Tasklet account for this workspace. It stays separate from your other account workspaces.' : 'This label is only for this device; it does not change the Tasklet account name.'}</p><label className="field-label workspace-name-label" htmlFor="workspace-name">Workspace name</label><input id="workspace-name" className="workspace-name-input" maxLength={40} autoFocus value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void saveWorkspace(); }} placeholder="For example, Personal or Work" /><div className="workspace-modal-note">{storageMode === 'os-encrypted' ? 'Sign-in credentials are encrypted by your operating system on this device.' : 'Secure OS storage is unavailable; sign-in credentials remain in memory only and are not saved in plaintext.'} Each account must authorize itself. Tasklet controls shared agent access; Desk does not merge accounts or share passwords.</div><div className="modal-buttons"><button className="secondary-button" disabled={workspaceBusy} onClick={() => setWorkspaceDialog(null)}>Cancel</button><button className="primary-button" disabled={workspaceBusy || !workspaceName.trim()} onClick={() => void saveWorkspace()}>{workspaceBusy ? <span className="spinner" /> : workspaceDialog === 'add' ? <UserRoundPlus size={15} /> : <Check size={15} />}{workspaceDialog === 'add' ? 'Add and sign in' : 'Save name'}</button></div></section></div>}
     </div>
   );
 }
@@ -152,6 +234,7 @@ const HomeView: FC<HomeProps> = ({ connection, connecting, localSettings, storag
     <div className="home-bottom-grid">
       <section className="section-card compact-card"><div className="card-icon green"><ShieldCheck size={18} /></div><h3>Built around your consent</h3><p>Tasklet access comes from an OAuth approval. You choose which agents to authorize on Tasklet’s sign-in page.</p></section>
       <section className="section-card compact-card"><div className="card-icon blue"><KeyRound size={18} /></div><h3>Private on this device</h3><p>{storageMode === 'os-encrypted' ? 'OAuth credentials use your operating system’s secure storage.' : 'Secure key storage is unavailable, so sign-in will not be saved after this session.'}</p></section>
+      <section className="section-card compact-card"><div className="card-icon purple"><Sparkles size={18} /></div><h3>Cloud memory & summaries</h3><p>Tasklet manages agent memory and cloud threads. For a daily recap, set up a scheduled Tasklet automation; Desk cannot read all cloud work or write to agent memory.</p><button className="text-button" type="button" onClick={() => void window.taskletDesktop.openTaskletDashboard()}>Open Tasklet <ArrowUpRight size={13} /></button></section>
     </div>
   </div>
 );

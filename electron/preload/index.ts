@@ -7,6 +7,20 @@ const desktopApi = {
   callTaskletTool: (name: string, args: Record<string, unknown>) => ipcRenderer.invoke('tasklet:call-tool', name, args),
   openTaskletDashboard: () => ipcRenderer.invoke('tasklet:open-dashboard'),
   getAppInfo: () => ipcRenderer.invoke('app:version'),
+  listWorkspaces: () => ipcRenderer.invoke('workspace:list'),
+  createWorkspace: (name: string) => ipcRenderer.invoke('workspace:create', name),
+  renameWorkspace: (id: string, name: string) => ipcRenderer.invoke('workspace:rename', id, name),
+  activateWorkspace: (id: string) => ipcRenderer.invoke('workspace:activate', id),
+  removeWorkspace: (id: string) => ipcRenderer.invoke('workspace:remove', id),
+  getUpdateState: () => ipcRenderer.invoke('app:update-state'),
+  checkForUpdates: () => ipcRenderer.invoke('app:check-updates'),
+  downloadUpdate: () => ipcRenderer.invoke('app:download-update'),
+  installUpdate: () => ipcRenderer.invoke('app:install-update'),
+  onUpdateState: (callback: (state: DesktopUpdateState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: DesktopUpdateState) => callback(state);
+    ipcRenderer.on('app:update-state', listener);
+    return () => ipcRenderer.removeListener('app:update-state', listener);
+  },
   getLocalSettings: () => ipcRenderer.invoke('local:get-settings'),
   chooseFolder: () => ipcRenderer.invoke('local:choose-folder'),
   removeFolder: (folder: string) => ipcRenderer.invoke('local:remove-folder', folder),
