@@ -1,0 +1,66 @@
+{
+  "name": "tasklet-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A cross-platform Tasklet desktop companion with secure MCP sign-in and explicit local permissions.",
+  "author": { "name": "GoDeskio", "email": "admin@godesk.io" },
+  "homepage": "https://tasklet.ai/",
+  "desktopName": "tasklet-desktop",
+  "license": "UNLICENSED",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "electron-vite build",
+    "dist:win": "npm run build && electron-builder --win nsis",
+    "dist:mac": "npm run build && electron-builder --mac dmg",
+    "dist:linux": "npm run build && electron-builder --linux AppImage deb",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.0.0",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^40.0.0",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^3.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  },
+  "build": {
+    "appId": "ai.tasklet.desktop",
+    "productName": "Tasklet Desktop",
+    "asar": true,
+    "directories": { "output": "release", "buildResources": "assets/icons" },
+    "files": ["out/**/*", "package.json"],
+    "extraResources": ["assets/icons/**/*"],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "assets/icons/icon.icns",
+      "target": ["dmg"],
+      "extendInfo": { "NSHighResolutionCapable": true }
+    },
+    "win": { "icon": "assets/icons/icon.ico", "target": ["nsis"] },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "linux": {
+      "category": "Utility",
+      "icon": "assets/icons",
+      "syncDesktopName": true,
+      "maintainer": "GoDeskio <admin@godesk.io>",
+      "target": ["AppImage", "deb"]
+    }
+  }
+}
