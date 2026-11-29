@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const config = JSON.parse(await readFile(new URL('../app.json', import.meta.url), 'utf8')).expo;
+
+test('mobile branding and platform identifiers are configured', () => {
+  assert.equal(config.name, 'Tasklets by: GoDesk');
+  assert.equal(config.ios.bundleIdentifier, config.android.package);
+  assert.equal(config.orientation, 'default');
+  assert.ok(config.icon && config.web.favicon);
+  assert.equal(config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1].backgroundColor, '#0E1B2A');
+});
+
+test('sensitive capabilities stay narrow and OS mediated', () => {
+  const blocked = new Set(config.android.blockedPermissions);
+  for (const permission of [
+    'android.permission.READ_SMS', 'android.permission.SEND_SMS',
+    'android.permission.READ_CALL_LOG', 'android.permission.WRITE_CONTACTS',
+    'android.permission.QUERY_ALL_PACKAGES', 'android.permission.MANAGE_EXTERNAL_STORAGE',
+    'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE',
+  ]) assert.ok(blocked.has(permission), `${permission} should remain blocked`);
+  assert.equal(config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-camera')[1].recordAudioAndroid, false);
+  assert.equal(config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-audio')[1].enableBackgroundRecording, false);
+});
