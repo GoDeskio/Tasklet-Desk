@@ -1,11 +1,12 @@
 import {
   Activity, ArrowDownToLine, ArrowUpRight, Blocks, Check, ChevronDown, ChevronRight,
   CircleHelp, Clock3, ExternalLink, Folder, FolderPlus, Globe2, KeyRound, LayoutDashboard,
-  LockKeyhole, Monitor, RefreshCw, Shield, ShieldCheck, SlidersHorizontal, Sparkles,
+  LockKeyhole, Monitor, PanelLeftClose, PanelLeftOpen, RefreshCw, Shield, ShieldCheck, SlidersHorizontal, Sparkles,
   Trash2, Wifi, X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { FC, FormEvent, ReactNode } from 'react';
+import taskletLogo from '../assets/icons/favicon.svg';
 
 type Section = 'home' | 'tasklet' | 'local' | 'activity';
 type Connection = { connected: boolean; endpoint?: string; tools?: TaskletTool[] };
@@ -22,11 +23,12 @@ function labelFor(section: Section) { return nav.find((item) => item.id === sect
 
 export default function App() {
   const [section, setSection] = useState<Section>('home');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
   const [connection, setConnection] = useState<Connection>({ connected: false });
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [storageMode, setStorageMode] = useState<'os-encrypted' | 'session-only'>('session-only');
-  const [appVersion, setAppVersion] = useState('1.0.0');
+  const [appVersion, setAppVersion] = useState('1.0.1');
   const [settings, setSettings] = useState<LocalSettings>({ folders: [], network: [], screenCaptureEnabled: false });
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [busy, setBusy] = useState(false);
@@ -43,6 +45,8 @@ export default function App() {
     void window.taskletDesktop.getAppInfo().then((info) => { setAppVersion(info.version); setStorageMode(info.storageMode); }).catch(() => undefined);
     void loadLocal();
   }, []);
+
+  useEffect(() => { localStorage.setItem('sidebar-collapsed', String(sidebarCollapsed)); }, [sidebarCollapsed]);
 
   const connect = async () => {
     setConnecting(true); setError(null);
@@ -71,13 +75,13 @@ export default function App() {
   };
 
   return (
-    <div className="app-frame">
+    <div className={`app-frame ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <aside className="sidebar">
-        <div className="brand"><img src="/favicon.svg" alt="" /><span><b>Tasklet</b><small>DESKTOP</small></span></div>
-        <div className="workspace-chip"><div className="workspace-avatar">T</div><div><b>Personal workspace</b><small>Desktop companion</small></div><ChevronDown size={15} /></div>
+        <div className="brand"><img src={taskletLogo} alt="" /><span><b>Tasklet</b><small>DESKTOP</small></span><button className="sidebar-toggle" type="button" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button></div>
+        <div className="workspace-chip" title="Personal workspace"><div className="workspace-avatar">T</div><div><b>Personal workspace</b><small>Desktop companion</small></div><ChevronDown size={15} /></div>
         <nav className="side-nav" aria-label="Main navigation">
           <span className="nav-heading">WORKSPACE</span>
-          {nav.map(({ id, label, icon: Icon }) => <button key={id} className={`nav-link ${section === id ? 'active' : ''}`} onClick={() => { setSection(id); setError(null); if (id === 'local' || id === 'activity') void loadLocal(); }} aria-current={section === id ? 'page' : undefined}><Icon size={17} />{label}{id === 'tasklet' && connection.connected && <span className="nav-live" />}</button>)}
+          {nav.map(({ id, label, icon: Icon }) => <button key={id} className={`nav-link ${section === id ? 'active' : ''}`} onClick={() => { setSection(id); setError(null); if (id === 'local' || id === 'activity') void loadLocal(); }} aria-label={label} title={sidebarCollapsed ? label : undefined} aria-current={section === id ? 'page' : undefined}><Icon size={17} /><span className="nav-label">{label}</span>{id === 'tasklet' && connection.connected && <span className="nav-live" />}</button>)}
         </nav>
         <div className="sidebar-bottom">
           <div className="connected-mini"><span className={`status-dot ${connection.connected ? 'live' : ''}`} /><div><b>{connection.connected ? 'Tasklet connected' : 'Not connected'}</b><small>{connection.connected ? 'OAuth session active' : 'Sign in to get started'}</small></div></div>
