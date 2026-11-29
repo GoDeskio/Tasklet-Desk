@@ -11,7 +11,8 @@ import type {
 import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { type AddressInfo } from 'node:net';
-import { clearAuthState, loadAuthState, saveAuthState } from './secure-store';
+import { clearAuthState, getActiveWorkspaceId, loadAuthState, saveAuthState } from './secure-store';
+import type { AuthState } from './secure-store';
 
 export const TASKLET_MCP_URL = 'https://api.tasklet.ai/mcp';
 const OAUTH_TIMEOUT_MS = 3 * 60 * 1000;
@@ -22,14 +23,16 @@ let liveTransport: StreamableHTTPClientTransport | null = null;
 let allowedTools = new Set<string>();
 
 class TaskletOAuthProvider implements OAuthClientProvider {
-  private stored = loadAuthState();
+  private stored: AuthState;
   lastState?: string;
 
-  constructor(readonly redirectUrl: string) {}
+  constructor(readonly redirectUrl: string, private readonly workspaceId: string) {
+    this.stored = loadAuthState(workspaceId);
+  }
 
   get clientMetadata(): OAuthClientMetadata {
     return {
-      client_name: 'Tasklet Desktop',
+      client_name: 'Tasklets by: GoDesk',
       redirect_uris: [this.redirectUrl],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
@@ -46,15 +49,15 @@ class TaskletOAuthProvider implements OAuthClientProvider {
   saveClientInformation(info: OAuthClientInformationMixed, context?: OAuthClientInformationContext): void {
     if (!context) return;
     this.stored = { ...this.stored, clients: { ...this.stored.clients, [context.issuer]: info } };
-    saveAuthState(this.stored);
+    saveAuthState(this.stored, this.workspaceId);
   }
 
   tokens(): OAuthTokens | undefined { return this.stored.tokens as OAuthTokens | undefined; }
-  saveTokens(tokens: OAuthTokens): void { this.stored = { ...this.stored, tokens }; saveAuthState(this.stored); }
-  state(): string { this.lastState = randomUUID(); this.stored = { ...this.stored, state: this.lastState }; saveAuthState(this.stored); return this.lastState; }
-  saveCodeVerifier(verifier: string): void { this.stored = { ...this.stored, verifier }; saveAuthState(this.stored); }
+  saveTokens(tokens: OAuthTokens): void { this.stored = { ...this.stored, tokens }; saveAuthState(this.stored, this.workspaceId); }
+  state(): string { this.lastState = randomUUID(); this.stored = { ...this.stored, state: this.lastState }; saveAuthState(this.stored, this.workspaceId); return this.lastState; }
+  saveCodeVerifier(verifier: string): void { this.stored = { ...this.stored, verifier }; saveAuthState(this.stored, this.workspaceId); }
   codeVerifier(): string { if (!this.stored.verifier) throw new Error('OAuth verification state is missing. Start sign-in again.'); return this.stored.verifier; }
-  saveDiscoveryState(discovery: OAuthDiscoveryState): void { this.stored = { ...this.stored, discovery }; saveAuthState(this.stored); }
+  saveDiscoveryState(discovery: OAuthDiscoveryState): void { this.stored = { ...this.stored, discovery }; saveAuthState(this.stored, this.workspaceId); }
   discoveryState(): OAuthDiscoveryState | undefined { return this.stored.discovery as OAuthDiscoveryState | undefined; }
 
   async redirectToAuthorization(url: URL): Promise<void> {
@@ -75,7 +78,7 @@ function startCallbackServer() {
       return;
     }
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    response.end('<!doctype html><title>Tasklet Desktop</title><p>Sign-in response received. You can return to Tasklet Desktop.</p>');
+    response.end('<!doctype html><title>Tasklets by: GoDesk</title><p>Sign-in response received. You can return to Tasklets by: GoDesk.</p>');
     if (!settled) { settled = true; resolveCallback(callback); }
   });
   const timeout = setTimeout(() => {
@@ -113,7 +116,7 @@ function safeResult(value: unknown): unknown {
 }
 
 async function connectFresh(provider: TaskletOAuthProvider) {
-  const client = new Client({ name: 'tasklet-desktop', version: '1.0.0' });
+  const client = new Client({ name: 'tasklet-desktop', version: '1.1.0' });
   const transport = new StreamableHTTPClientTransport(new URL(TASKLET_MCP_URL), { authProvider: provider });
   try {
     await client.connect(transport);
@@ -124,12 +127,12 @@ async function connectFresh(provider: TaskletOAuthProvider) {
   return { client, transport };
 }
 
-export async function connectTasklet() {
+export async function connectTasklet(workspaceId = getActiveWorkspaceId()) {
   const callback = startCallbackServer();
   let provider: TaskletOAuthProvider | null = null;
   try {
     const redirectUrl = await callback.ready;
-    provider = new TaskletOAuthProvider(redirectUrl);
+    provider = new TaskletOAuthProvider(redirectUrl, workspaceId);
     let connected: Awaited<ReturnType<typeof connectFresh>>;
     try {
       connected = await connectFresh(provider);
@@ -172,10 +175,15 @@ export async function callTaskletTool(name: string, args: unknown) {
 }
 
 export async function disconnectTasklet() {
+  await closeTaskletConnection();
+  clearAuthState(getActiveWorkspaceId());
+  return { disconnected: true };
+}
+
+export async function closeTaskletConnection() {
   if (liveTransport) await liveTransport.close().catch(() => undefined);
   liveTransport = null;
   liveClient = null;
   allowedTools = new Set();
-  clearAuthState();
   return { disconnected: true };
 }
