@@ -47,7 +47,7 @@ test('cross-platform installer targets and favicons are configured', async () =>
   assert.deepEqual(pkg.build.mac.target, ['dmg']);
   assert.ok(pkg.build.linux.target.includes('AppImage'));
   assert.equal(pkg.author.email, 'admin@godesk.io');
-  assert.match(html, /favicon\.svg/);
+  assert.match(html, /assets\/icons\/favicon\.svg/);
   const workflowPlatform = workflow.match(/^name:\s*Build\s+(Windows|macOS|Linux)\b/im)?.[1]?.toLowerCase();
   const expectedRunner = {
     windows: 'windows-latest',
@@ -59,4 +59,16 @@ test('cross-platform installer targets and favicons are configured', async () =>
   const icons = await readFile(new URL('assets/icons/icon.icns', root));
   assert.equal(icons.slice(0, 4).toString('ascii'), 'icns');
   assert.equal(icons.readUInt32BE(4), icons.length);
+});
+
+test('sidebar can collapse accessibly and Tasklet brand image is bundled from its asset', async () => {
+  const app = await read('src/App.tsx');
+  const styles = await read('src/styles.css');
+  assert.match(app, /import taskletLogo from '\.\.\/assets\/icons\/favicon\.svg'/);
+  assert.match(app, /sidebarCollapsed/);
+  assert.match(app, /aria-label=\{sidebarCollapsed \? 'Expand sidebar' : 'Collapse sidebar'\}/);
+  assert.match(app, /title=\{sidebarCollapsed \? 'Expand sidebar' : 'Collapse sidebar'\}/);
+  assert.match(app, /src=\{taskletLogo\}/);
+  assert.match(styles, /\.sidebar-collapsed \{ grid-template-columns: 76px/);
+  assert.match(styles, /\.sidebar-collapsed \.nav-label/);
 });
