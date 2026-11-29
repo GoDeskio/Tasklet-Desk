@@ -20,6 +20,9 @@ jobs:
           node-version: 22
           cache: npm
       - uses: android-actions/setup-android@v3
+        with:
+          # The action's default `tools` package is retired from current SDK repositories.
+          packages: platform-tools
       - name: Install Android SDK packages
         run: sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006" "platform-tools"
       - run: npm ci
