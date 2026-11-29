@@ -1,6 +1,6 @@
 {
   "name": "tasklet-desktop",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "A cross-platform Tasklet desktop companion with secure MCP sign-in and explicit local permissions.",
   "author": { "name": "GoDeskio", "email": "admin@godesk.io" },
@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.0.0",
+    "electron-updater": "^6.6.2",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -39,6 +40,7 @@
     "productName": "Tasklet Desktop",
     "asar": true,
     "directories": { "output": "release", "buildResources": "assets/icons" },
+    "publish": [{ "provider": "github", "owner": "GoDeskio", "repo": "Tasklet-Desk", "releaseType": "release" }],
     "files": ["out/**/*", "package.json"],
     "extraResources": ["assets/icons/**/*"],
     "mac": {

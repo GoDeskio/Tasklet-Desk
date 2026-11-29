@@ -8,6 +8,8 @@ interface LocalNetworkGrant { host: string; port: number; addedAt: string }
 interface LocalSettings { folders: string[]; network: LocalNetworkGrant[]; screenCaptureEnabled: boolean }
 interface AuditEntry { at: string; action: string; outcome: 'allowed' | 'denied' | 'completed' | 'failed'; detail: string }
 interface ScreenSource { id: string; name: string; thumbnail: string }
+interface WorkspaceSummary { id: string; name: string; active: boolean }
+interface DesktopUpdateState { status: 'checking' | 'available' | 'downloading' | 'downloaded' | 'current' | 'error' | 'manual' | 'disabled'; version?: string; percent?: number; message: string }
 
 interface Window {
   taskletDesktop: {
@@ -17,6 +19,16 @@ interface Window {
     callTaskletTool: (name: string, args: Record<string, unknown>) => Promise<unknown>;
     openTaskletDashboard: () => Promise<{ opened: boolean }>;
     getAppInfo: () => Promise<{ version: string; storageMode: 'os-encrypted' | 'session-only' }>;
+    listWorkspaces: () => Promise<WorkspaceSummary[]>;
+    createWorkspace: (name: string) => Promise<WorkspaceSummary[]>;
+    renameWorkspace: (id: string, name: string) => Promise<WorkspaceSummary[]>;
+    activateWorkspace: (id: string) => Promise<WorkspaceSummary[]>;
+    removeWorkspace: (id: string) => Promise<WorkspaceSummary[]>;
+    getUpdateState: () => Promise<DesktopUpdateState>;
+    checkForUpdates: () => Promise<DesktopUpdateState>;
+    downloadUpdate: () => Promise<DesktopUpdateState>;
+    installUpdate: () => Promise<{ started: boolean }>;
+    onUpdateState: (callback: (state: DesktopUpdateState) => void) => () => void;
     getLocalSettings: () => Promise<LocalSettings>;
     chooseFolder: () => Promise<LocalSettings>;
     removeFolder: (folder: string) => Promise<LocalSettings>;
