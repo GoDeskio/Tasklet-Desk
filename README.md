@@ -18,6 +18,7 @@ Each branch runs its own GitHub Actions build on pushes. Installers are availabl
 - **Network access:** The user approves an exact host/IP and port before the app can make a simple TCP connectivity check. No subnet scans or background connections.
 - **Screen capture:** Disabled by default. A one-time screen preview is shown locally and is not saved or sent.
 - **Audit trail:** Local permission changes and access attempts are retained on the device; file contents and network payloads are not logged.
+- **Dashboard navigation:** Collapse the left sidebar to an icon rail; the preference is remembered on this device.
 - **Branding:** App icons for Windows/macOS/Linux, tray icon, favicon and Lucide interface icons.
 
 ## Important boundary
@@ -43,7 +44,7 @@ npm run dist:mac    # macOS DMG
 npm run dist:linux  # Linux AppImage + .deb
 ```
 
-Linux x64 AppImage and `.deb` installers are included in `release/`. Run the AppImage directly after making it executable, or install the Debian package with `sudo apt install ./release/tasklet-desktop_1.0.0_amd64.deb`. Windows NSIS and macOS DMG targets are configured in the GitHub Actions workflow, which builds on each platform’s native runner. After the source is in a GitHub repository, push a version tag such as `v1.0.0` to build all three and attach them to a GitHub Release. Initial builds are unsigned; macOS notarization and Windows code signing require the publisher’s certificates and secrets. Unsigned builds can trigger operating-system warnings.
+Each platform branch runs a native GitHub Actions build when updated. Download the installer from that branch’s Actions run artifact: Windows `.exe` from `main`, macOS `.dmg` from `macos`, and Linux AppImage/`.deb` from `linux`. The builds are unsigned; macOS notarization and Windows code signing require publisher certificates and are not configured. Unsigned builds can trigger operating-system warnings.
 
 ## Security notes
 
@@ -54,4 +55,4 @@ Linux x64 AppImage and `.deb` installers are included in `release/`. Run the App
 
 ## Version
 
-1.0.0 — first native desktop companion release candidate; Linux x64 installers built, Windows/macOS packaging configured but not yet run.
+1.0.1 — fixes the Tasklet brand image asset path and adds an accessible, persistent collapse-to-icons sidebar.
