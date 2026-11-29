@@ -40,6 +40,9 @@ test('cross-platform installer targets and favicons are configured', async () =>
   const pkg = JSON.parse(await read('package.json'));
   const html = await read('index.html');
   const workflow = await read('.github/workflows/release.yml');
+  for (const script of ['dist:win', 'dist:mac', 'dist:linux']) {
+    assert.match(pkg.scripts[script], /--publish never/);
+  }
   assert.deepEqual(pkg.build.win.target, ['nsis']);
   assert.deepEqual(pkg.build.mac.target, ['dmg']);
   assert.ok(pkg.build.linux.target.includes('AppImage'));
