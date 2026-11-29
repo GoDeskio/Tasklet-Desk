@@ -45,9 +45,14 @@ test('cross-platform installer targets and favicons are configured', async () =>
   assert.ok(pkg.build.linux.target.includes('AppImage'));
   assert.equal(pkg.author.email, 'admin@godesk.io');
   assert.match(html, /favicon\.svg/);
-  assert.match(workflow, /windows-latest/);
-  assert.match(workflow, /macos-latest/);
-  assert.match(workflow, /ubuntu-latest/);
+  const workflowPlatform = workflow.match(/^name:\s*Build\s+(Windows|macOS|Linux)\b/im)?.[1]?.toLowerCase();
+  const expectedRunner = {
+    windows: 'windows-latest',
+    macos: 'macos-latest',
+    linux: 'ubuntu-latest',
+  }[workflowPlatform];
+  assert.ok(expectedRunner, `Unsupported or missing workflow platform: ${workflowPlatform}`);
+  assert.match(workflow, new RegExp(expectedRunner));
   const icons = await readFile(new URL('assets/icons/icon.icns', root));
   assert.equal(icons.slice(0, 4).toString('ascii'), 'icns');
   assert.equal(icons.readUInt32BE(4), icons.length);
