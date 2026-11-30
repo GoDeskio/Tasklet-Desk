@@ -1,4 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { Platform } from 'react-native';
 import type {
   OAuthClientInformationContext,
   OAuthClientInformationMixed,
@@ -11,9 +12,9 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { credentialNamespace, validateNativeOAuthCallback } from './native-auth-utils.mjs';
+import { startLoopbackOAuthCallback, type LoopbackCallbackListener } from './native-loopback';
 
 export const TASKLET_MCP_URL = 'https://api.tasklet.ai/mcp';
-export const NATIVE_REDIRECT_URI = 'tasklets-godesk://oauth/callback';
 
 export type NativeTool = {
   name: string;
@@ -122,16 +123,22 @@ class NativeOAuthProvider implements OAuthClientProvider {
   private lastCallbackUrl?: string;
   lastState?: string;
 
-  constructor(private readonly workspaceId: string, initialState: OAuthState) {
+  constructor(
+    private readonly workspaceId: string,
+    private readonly redirectUri: string,
+    private readonly callbackListener: LoopbackCallbackListener,
+    private readonly attemptState: string,
+    initialState: OAuthState,
+  ) {
     this.stateData = initialState;
   }
 
-  get redirectUrl(): string { return NATIVE_REDIRECT_URI; }
+  get redirectUrl(): string { return this.redirectUri; }
 
   get clientMetadata(): OAuthClientMetadata {
     return {
       client_name: 'Tasklets by: GoDesk',
-      redirect_uris: [NATIVE_REDIRECT_URI],
+      redirect_uris: [this.redirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
@@ -152,7 +159,7 @@ class NativeOAuthProvider implements OAuthClientProvider {
   tokens(): OAuthTokens | undefined { return this.stateData.tokens; }
   saveTokens(tokens: OAuthTokens): void { this.stateData = { ...this.stateData, tokens }; this.persist(); }
   state(): string {
-    const state = createStateToken();
+    const state = this.attemptState;
     this.lastState = state;
     this.stateData = { ...this.stateData, state };
     this.persist();
@@ -169,9 +176,26 @@ class NativeOAuthProvider implements OAuthClientProvider {
   async redirectToAuthorization(url: URL): Promise<void> {
     if (url.protocol !== 'https:' || !url.hostname) throw new Error('Tasklet returned an unsafe sign-in address.');
     await this.flush();
-    const result = await WebBrowser.openAuthSessionAsync(url.toString(), NATIVE_REDIRECT_URI);
-    if (result.type !== 'success') throw new Error(result.type === 'cancel' ? 'Sign-in was cancelled.' : 'Sign-in did not return to the app. Please try again.');
-    this.lastCallbackUrl = result.url;
+    const browserPromise = WebBrowser.openBrowserAsync(url.toString(), { showTitle: true });
+    let callbackUrl: URL;
+    if (Platform.OS === 'ios') {
+      const outcome = await Promise.race([
+        this.callbackListener.result.then((received) => ({ kind: 'callback' as const, received })),
+        browserPromise.then((browserResult) => ({ kind: 'browser' as const, browserResult })),
+      ]);
+      if (outcome.kind === 'browser' && outcome.browserResult.type !== 'opened') {
+        throw new Error('Sign-in was cancelled.');
+      }
+      callbackUrl = outcome.kind === 'callback' ? outcome.received : await this.callbackListener.result;
+    } else {
+      const opened = await browserPromise;
+      if (opened.type !== 'opened') throw new Error('Could not open the sign-in page on this device.');
+      callbackUrl = await this.callbackListener.result;
+    }
+    this.lastCallbackUrl = callbackUrl.toString();
+    if (Platform.OS === 'ios') {
+      try { await WebBrowser.dismissBrowser(); } catch { /* Browser already closed or unavailable. */ }
+    }
   }
 
   callbackUrl() { return this.lastCallbackUrl; }
@@ -204,16 +228,19 @@ async function createConnection(provider: NativeOAuthProvider) {
 
 export async function connectTaskletAccount(workspaceId: string): Promise<NativeTaskletSession> {
   await closeActiveSession(workspaceId);
-  const provider = new NativeOAuthProvider(workspaceId, await readSecureState(workspaceId));
-  let connected: Awaited<ReturnType<typeof createConnection>>;
+  const attemptState = createStateToken();
+  const callbackListener = startLoopbackOAuthCallback(attemptState);
   try {
+    const redirectUri = await callbackListener.ready;
+    const provider = new NativeOAuthProvider(workspaceId, redirectUri, callbackListener, attemptState, await readSecureState(workspaceId));
+    let connected: Awaited<ReturnType<typeof createConnection>>;
     try {
       connected = await createConnection(provider);
     } catch (error) {
       if (!isUnauthorized(error)) throw error;
       const callback = provider.callbackUrl();
       if (!callback) throw new Error('The sign-in page did not return to Tasklets by: GoDesk.');
-      const params = validateNativeOAuthCallback(callback, NATIVE_REDIRECT_URI, provider.lastState);
+      const params = validateNativeOAuthCallback(callback, redirectUri, provider.lastState);
       const authTransport = (error as Error & { taskletNativeTransport?: StreamableHTTPClientTransport }).taskletNativeTransport;
       if (!authTransport) throw new Error('The sign-in session expired. Start again.');
       await authTransport.finishAuth(params);
@@ -247,8 +274,9 @@ export async function connectTaskletAccount(workspaceId: string): Promise<Native
       close,
     };
   } catch (error) {
-    await provider.flush().catch(() => undefined);
     const message = error instanceof Error ? error.message : 'Could not connect to Tasklet.';
     throw new Error(message);
+  } finally {
+    await callbackListener.close();
   }
 }
