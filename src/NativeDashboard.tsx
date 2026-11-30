@@ -11,6 +11,7 @@ import {
   type NativeTaskletSession,
   type NativeTool,
 } from './native-tasklet';
+import { buildNativeToolArguments } from './native-action-utils.mjs';
 
 type Palette = { bg: string; surface: string; border: string; text: string; muted: string; errorBg: string };
 type Field = { name: string; type: string; description?: string; required: boolean; enum?: unknown[] };
@@ -33,11 +34,12 @@ function displayResult(value: unknown) {
   return text.length > 7000 ? `${text.slice(0, 7000)}\n\n[Result shortened in this view]` : text;
 }
 
-export function NativeDashboard({ workspaceId, workspaceName, palette, onSignedOut }: {
+export function NativeDashboard({ workspaceId, workspaceName, palette, onSignedOut, onAudit }: {
   workspaceId: string;
   workspaceName: string;
   palette: Palette;
   onSignedOut?: () => void;
+  onAudit?: (action: string, outcome: 'allowed' | 'completed' | 'blocked' | 'failed', detail: string) => Promise<void>;
 }) {
   const [session, setSession] = useState<NativeTaskletSession | null>(null);
   const [busy, setBusy] = useState<'connecting' | 'refreshing' | 'signing-out' | ''>('');
@@ -124,37 +126,42 @@ export function NativeDashboard({ workspaceId, workspaceName, palette, onSignedO
   const openTool = (tool: NativeTool) => {
     setSelected(tool); setResult('');
     const initial: Record<string, string> = {};
-    for (const field of getFields(tool)) {
-      if (field.type === 'object') initial[field.name] = '{}';
-      else if (field.type === 'array') initial[field.name] = '[]';
-      else if (field.type === 'boolean') initial[field.name] = 'false';
-      else if (field.type === 'number' || field.type === 'integer') initial[field.name] = '0';
-      else initial[field.name] = '';
-    }
+    for (const field of getFields(tool)) initial[field.name] = '';
     setValues(initial);
   };
 
   const runTool = async () => {
     if (!session || !selected || calling) return;
+    let args: Record<string, unknown>;
+    try { args = buildNativeToolArguments(fields, values); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Review the action inputs.'); return; }
     setCalling(true); setError(''); setResult('');
+    const actionLabel = (selected.title || selected.name).slice(0, 100);
     try {
-      const args: Record<string, unknown> = {};
-      for (const field of fields) {
-        const raw = values[field.name] ?? '';
-        if (!raw && !field.required) continue;
-        if (field.type === 'number' || field.type === 'integer') {
-          const number = Number(raw);
-          if (!Number.isFinite(number)) throw new Error(`${field.name} must be a valid number.`);
-          args[field.name] = field.type === 'integer' ? Math.trunc(number) : number;
-        } else if (field.type === 'boolean') args[field.name] = raw.toLowerCase() === 'true';
-        else if (field.type === 'object' || field.type === 'array') {
-          try { args[field.name] = JSON.parse(raw); } catch { throw new Error(`${field.name} must contain valid JSON.`); }
-        } else args[field.name] = raw;
-      }
+      await onAudit?.(`Tasklet action: ${actionLabel}`, 'allowed', 'User confirmed this action; inputs and results are not logged.');
       const response = await session.callTool(selected.name, args);
       setResult(displayResult(response));
-    } catch (err) { setError(err instanceof Error ? err.message : 'That Tasklet action failed.'); }
+      const reportedError = Boolean(response && typeof response === 'object' && 'isError' in response && response.isError === true);
+      if (reportedError) setError('Tasklet reported that the action did not complete; review the result below.');
+      await onAudit?.(`Tasklet action: ${actionLabel}`, reportedError ? 'failed' : 'completed', reportedError ? 'Tasklet reported an action error; inputs and results are not logged.' : 'Remote action returned; inputs and results are not logged.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That Tasklet action failed.');
+      await onAudit?.(`Tasklet action: ${actionLabel}`, 'failed', 'Action call failed; inputs and results are not logged.');
+    }
     finally { setCalling(false); }
+  };
+
+  const confirmToolRun = () => {
+    if (!selected || !session || calling) return;
+    const label = selected.title || selected.name;
+    Alert.alert(
+      'Confirm Tasklet action',
+      `Run “${label}” with the values shown? This sends the form to Tasklet. The app will not run it until you confirm. Tasklet may require a separate approval for some actions.`,
+      [
+        { text: 'Review more', style: 'cancel' },
+        { text: 'Confirm & run', onPress: () => { void runTool(); } },
+      ],
+    );
   };
 
   return <View style={styles.root}>
@@ -191,10 +198,21 @@ export function NativeDashboard({ workspaceId, workspaceName, palette, onSignedO
         <View style={styles.modalHeader}><View style={{ flex: 1 }}><Text style={[styles.modalTitle, { color: palette.text }]}>{selected?.title || selected?.name.replace(/[._-]+/g, ' ')}</Text><Text style={[styles.sectionSub, { color: palette.muted }]}>Tasklet action · review inputs before running</Text></View><Pressable onPress={() => !calling && setSelected(null)} accessibilityRole="button" accessibilityLabel="Close action"><Ionicons name="close-circle-outline" size={25} color={palette.muted} /></Pressable></View>
         {selected?.description ? <Text style={[styles.modalDescription, { color: palette.muted }]}>{selected.description}</Text> : null}
         <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 10 }}>
-          {fields.length ? fields.map((field) => <View key={field.name} style={styles.field}><Text style={[styles.fieldLabel, { color: palette.text }]}>{field.name}{field.required ? ' *' : ''} <Text style={{ color: palette.muted, fontWeight: '500' }}>· {field.type}</Text></Text>{field.description ? <Text style={[styles.sectionSub, { color: palette.muted, marginBottom: 4 }]}>{field.description}</Text> : null}<TextInput value={values[field.name] ?? ''} onChangeText={(value) => setValues((prev) => ({ ...prev, [field.name]: value }))} placeholder={field.enum ? `One of: ${field.enum.join(', ')}` : field.type === 'object' || field.type === 'array' ? 'JSON value' : field.required ? 'Required' : 'Optional'} placeholderTextColor={palette.muted} keyboardType={field.type === 'number' || field.type === 'integer' ? 'decimal-pad' : 'default'} multiline={field.type === 'object' || field.type === 'array' || field.type === 'string'} style={[styles.input, { borderColor: palette.border, backgroundColor: palette.bg, color: palette.text }, (field.type === 'object' || field.type === 'array') && styles.jsonInput]} accessibilityLabel={field.name} /></View>) : <Text style={[styles.cardBody, { color: palette.muted }]}>This action does not list any input fields.</Text>}
+          {fields.length ? fields.map((field) => {
+            const primitiveOptions = Array.isArray(field.enum) && field.enum.every((option) => ['string', 'number', 'boolean'].includes(typeof option));
+            const options = field.type === 'boolean' ? ['true', 'false'] : primitiveOptions ? field.enum!.map(String) : [];
+            return <View key={field.name} style={styles.field}>
+              <Text style={[styles.fieldLabel, { color: palette.text }]}>{field.name}{field.required ? ' *' : ''} <Text style={{ color: palette.muted, fontWeight: '500' }}>· {field.type}</Text></Text>
+              {field.description ? <Text style={[styles.sectionSub, { color: palette.muted, marginBottom: 4 }]}>{field.description}</Text> : null}
+              {options.length ? <View style={styles.choices}>
+                {options.map((option) => <Pressable key={option} onPress={() => setValues((prev) => ({ ...prev, [field.name]: option }))} accessibilityRole="button" accessibilityState={{ selected: values[field.name] === option }} style={[styles.choice, { borderColor: palette.border, backgroundColor: values[field.name] === option ? '#A6E0CE' : palette.bg }]}><Text style={{ color: values[field.name] === option ? '#102331' : palette.text, fontWeight: '700', fontSize: 12 }}>{option}</Text></Pressable>)}
+                {!field.required && values[field.name] ? <Pressable onPress={() => setValues((prev) => ({ ...prev, [field.name]: '' }))} style={styles.clearChoice}><Text style={{ color: palette.muted, fontSize: 11 }}>Clear</Text></Pressable> : null}
+              </View> : <TextInput value={values[field.name] ?? ''} onChangeText={(value) => setValues((prev) => ({ ...prev, [field.name]: value }))} placeholder={field.enum ? `Enter one of: ${field.enum.join(', ')}` : field.type === 'object' || field.type === 'array' ? 'JSON value' : field.required ? 'Required' : 'Optional'} placeholderTextColor={palette.muted} keyboardType={field.type === 'number' || field.type === 'integer' ? 'decimal-pad' : 'default'} multiline={field.type === 'object' || field.type === 'array' || field.type === 'string'} style={[styles.input, { borderColor: palette.border, backgroundColor: palette.bg, color: palette.text }, (field.type === 'object' || field.type === 'array') && styles.jsonInput]} accessibilityLabel={field.name} />}
+            </View>;
+          }) : <Text style={[styles.cardBody, { color: palette.muted }]}>This action does not list any input fields.</Text>}
         </ScrollView>
         {result ? <ScrollView style={[styles.result, { backgroundColor: palette.bg, borderColor: palette.border }]}><Text selectable style={[styles.resultText, { color: palette.text }]}>{result}</Text></ScrollView> : null}
-        <Pressable style={[styles.connectButton, (calling || !!busy) && { opacity: 0.7 }]} onPress={() => void runTool()} disabled={calling || !!busy}>{calling ? <ActivityIndicator color="#102331" /> : <Ionicons name="play-outline" size={18} color="#102331" />}<Text style={styles.connectText}>{calling ? 'Running…' : result ? 'Run again' : 'Run action'}</Text></Pressable>
+        <Pressable style={[styles.connectButton, (calling || !!busy) && { opacity: 0.7 }]} onPress={confirmToolRun} disabled={calling || !!busy}>{calling ? <ActivityIndicator color="#102331" /> : <Ionicons name="play-outline" size={18} color="#102331" />}<Text style={styles.connectText}>{calling ? 'Running…' : result ? 'Review & run again' : 'Review & run action'}</Text></Pressable>
       </View></View>
     </Modal>
   </View>;
@@ -239,6 +257,9 @@ const styles = StyleSheet.create({
   modalDescription: { fontSize: 12, lineHeight: 18 },
   field: { marginTop: 7 },
   fieldLabel: { fontSize: 12, fontWeight: '800', marginBottom: 5 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choice: { borderWidth: 1, borderRadius: 9, minWidth: 70, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 13 },
+  clearChoice: { alignSelf: 'center', padding: 8 },
   input: { borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 9, minHeight: 40, fontSize: 13 },
   jsonInput: { minHeight: 76, textAlignVertical: 'top' },
   result: { maxHeight: 180, borderWidth: 1, borderRadius: 9, padding: 9 },

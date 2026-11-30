@@ -178,7 +178,9 @@ class NativeOAuthProvider implements OAuthClientProvider {
   async flush() { await this.pendingWrite; }
   private persist() {
     const snapshot = JSON.parse(JSON.stringify(this.stateData)) as OAuthState;
-    this.pendingWrite = this.pendingWrite.then(() => writeSecureState(this.workspaceId, snapshot));
+    const write = this.pendingWrite.catch(() => undefined).then(() => writeSecureState(this.workspaceId, snapshot));
+    this.pendingWrite = write;
+    void write.catch(() => undefined);
   }
 }
 

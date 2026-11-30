@@ -37,6 +37,7 @@ const tabs: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] =
 function friendlyError(err: unknown) { return err instanceof Error ? err.message : 'That action could not be completed. Please try again.'; }
 function bytes(size?: number | null) { return size == null ? 'Size unavailable' : `${(size / 1024).toFixed(0)} KB`; }
 function cleanNumber(value: string) { return value.replace(/[^+0-9*#,;]/g, '').slice(0, 30); }
+class PermissionDeniedError extends Error {}
 
 export default function App() {
   const { width } = useWindowDimensions();
@@ -49,6 +50,7 @@ export default function App() {
   const [workspaceName, setWorkspaceName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [audit, setAudit] = useState<AuditItem[]>([]);
+  const auditRef = useRef<AuditItem[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const palette = dark ? colors.dark : colors.light;
@@ -66,7 +68,7 @@ export default function App() {
         if (savedWorkspaces) { const parsed = JSON.parse(savedWorkspaces) as Workspace[]; if (parsed.length) setWorkspaces(parsed); }
         if (savedActive) setActiveId(savedActive);
         if (savedTheme) setDark(savedTheme === 'dark');
-        if (savedAudit) setAudit(JSON.parse(savedAudit) as AuditItem[]);
+        if (savedAudit) { const entries = JSON.parse(savedAudit) as AuditItem[]; auditRef.current = entries; setAudit(entries); }
       } catch { /* first launch or corrupt optional local preferences */ }
       if (!cancelled) setReady(true);
     })();
@@ -74,7 +76,8 @@ export default function App() {
   }, []);
 
   const record = async (action: string, outcome: AuditItem['outcome'], detail: string) => {
-    const next = [{ at: new Date().toISOString(), action, outcome, detail: detail.slice(0, 100) }, ...audit].slice(0, 100);
+    const next = [{ at: new Date().toISOString(), action, outcome, detail: detail.slice(0, 100) }, ...auditRef.current].slice(0, 100);
+    auditRef.current = next;
     setAudit(next);
     try { await AsyncStorage.setItem(STORE.audit, JSON.stringify(next)); } catch { /* audit remains visible for this session */ }
   };
@@ -140,7 +143,7 @@ export default function App() {
       <View style={styles.contentColumn}>
         <View style={[styles.pageHeading, { borderBottomColor: palette.border }]}><View><Text style={[styles.kicker, { color: palette.muted }]}>TASKLETS BY: GODESK</Text><Text style={[styles.pageTitle, { color: palette.text }]}>{tabs.find((t) => t.id === tab)?.label}</Text></View><View style={styles.onlinePill}><View style={[styles.onlineDot, { backgroundColor: tab === 'dashboard' ? '#47B798' : '#8797A6' }]} /><Text style={[styles.onlineText, { color: palette.muted }]}>{tab === 'dashboard' ? 'Native client' : 'On device'}</Text></View></View>
         {!!error && <Pressable onPress={() => setError('')} style={[styles.errorBanner, { backgroundColor: palette.errorBg }]}><Ionicons name="alert-circle-outline" size={18} color="#C95252" /><Text style={{ color: palette.text, flex: 1 }}>{error}</Text><Ionicons name="close" size={18} color={palette.muted} /></Pressable>}
-        {tab === 'dashboard' && <NativeDashboard key={activeId} workspaceId={activeId} workspaceName={activeWorkspace?.name ?? 'Personal'} palette={palette} />}
+        {tab === 'dashboard' && <NativeDashboard key={activeId} workspaceId={activeId} workspaceName={activeWorkspace?.name ?? 'Personal'} palette={palette} onAudit={record} />}
         {tab === 'access' && <DeviceAccess palette={palette} record={record} setError={setError} />}
         {tab === 'activity' && <ScrollView contentContainerStyle={styles.pageContent}>{audit.length === 0 ? <EmptyCard palette={palette} title="No device activity yet" body="When you grant a capability or run a local test, a privacy-minimal entry appears here." /> : audit.map((entry, i) => <View key={`${entry.at}-${i}`} style={[styles.auditCard, { backgroundColor: palette.surface, borderColor: palette.border }]}><View style={[styles.auditDot, { backgroundColor: entry.outcome === 'failed' || entry.outcome === 'blocked' ? '#D16868' : ACCENT }]} /><View style={{ flex: 1 }}><Text style={[styles.auditTitle, { color: palette.text }]}>{entry.action}</Text><Text style={[styles.auditDetail, { color: palette.muted }]}>{entry.detail}</Text><Text style={[styles.auditTime, { color: palette.muted }]}>{new Date(entry.at).toLocaleString()}</Text></View></View>)}</ScrollView>}
         {tab === 'settings' && <ScrollView contentContainerStyle={styles.pageContent}>
@@ -151,8 +154,8 @@ export default function App() {
             <Text style={[styles.smallDisclosure, { color: palette.muted }]}>Older browser-cookie sign-ins are not migrated. The first connection in each workspace must complete Tasklet’s OAuth approval in the system browser.</Text>
           </InfoCard>
           <InfoCard palette={palette} icon="cloud-outline" title="Cloud work and memory" detail="Tasklet hosts your agents, threads, and account data. Agent-wide memory and scheduled daily summaries are managed in Tasklet, not by this app." />
-          <InfoCard palette={palette} icon="shield-checkmark-outline" title="Privacy boundaries" detail="This app requests only foreground, user-triggered access. It does not send contacts, location, recordings, selected files, or audit entries to Tasklet.">
-            <Pressable style={styles.actionButton} onPress={() => Alert.alert('Clear local activity?', 'This permanently removes the activity history stored on this device.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Clear', style: 'destructive', onPress: () => { setAudit([]); void AsyncStorage.removeItem(STORE.audit).catch(() => setError('Could not clear local activity.')); } }])}><Ionicons name="trash-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>Clear local activity</Text></Pressable>
+          <InfoCard palette={palette} icon="shield-checkmark-outline" title="Privacy boundaries" detail="This app requests only foreground, user-triggered access. It does not send contacts, location, recordings, selected files, or audit entries to Tasklet. Permission grants can be reviewed or revoked in your operating system’s app settings.">
+            <Pressable style={styles.actionButton} onPress={() => Alert.alert('Clear local activity?', 'This permanently removes the activity history stored on this device.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Clear', style: 'destructive', onPress: () => { auditRef.current = []; setAudit([]); void AsyncStorage.removeItem(STORE.audit).catch(() => setError('Could not clear local activity.')); } }])}><Ionicons name="trash-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>Clear local activity</Text></Pressable>
           </InfoCard>
           <Text style={[styles.versionText, { color: palette.muted }]}>Tasklets by: GoDesk · Mobile 1.0.0{Platform.OS === 'ios' ? ' · iPhone/iPad' : ' · Android'}</Text>
         </ScrollView>}
@@ -177,28 +180,48 @@ function NavItem({ item, active, palette, onPress, vertical = false }: { item: (
 
 function DeviceAccess({ palette, record, setError }: { palette: typeof colors.dark; record: (action: string, outcome: AuditItem['outcome'], detail: string) => Promise<void>; setError: (message: string) => void }) {
   const [docs, setDocs] = useState<DocItem[]>([]);
+  const [folderItemCount, setFolderItemCount] = useState<number | null>(null);
   const [contacts, setContacts] = useState<string[]>([]);
   const [coords, setCoords] = useState('');
   const [phone, setPhone] = useState('');
   const [cameraOpen, setCameraOpen] = useState(false);
   const [photoUri, setPhotoUri] = useState('');
   const [micState, setMicState] = useState('Not requested');
-  const [recordingUri, setRecordingUri] = useState('');
   const [busy, setBusy] = useState('');
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
+  const currentRecorder = useRef(recorder);
+  currentRecorder.current = recorder;
   const recorderState = useAudioRecorderState(recorder);
+  const recordingActive = useRef(false);
+  const recordingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speaker = useAudioPlayer(require('./assets/test-tone.wav'));
   const layoutWide = useWindowDimensions().width >= 650;
 
   useEffect(() => () => { if (photoUri) void FileSystem.deleteAsync(photoUri, { idempotent: true }).catch(() => undefined); }, [photoUri]);
+  useEffect(() => () => {
+    if (recordingTimer.current) clearTimeout(recordingTimer.current);
+    if (!recordingActive.current) return;
+    recordingActive.current = false;
+    const activeRecorder = currentRecorder.current;
+    const uriBeforeStop = activeRecorder.uri;
+    void activeRecorder.stop().then(async () => {
+      const uri = activeRecorder.uri ?? uriBeforeStop;
+      if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+    }).catch(() => undefined);
+  }, []);
 
   const safeRun = async (label: string, action: () => Promise<void>) => {
     if (busy) return;
     setBusy(label); setError('');
     try { await action(); }
-    catch (err) { setError(friendlyError(err)); await record(label, 'failed', 'Action failed; see the on-screen message.'); }
+    catch (err) {
+      setError(friendlyError(err));
+      const blocked = err instanceof PermissionDeniedError;
+      await record(label, blocked ? 'blocked' : 'failed', blocked ? 'The operating system did not grant this capability.' : 'Action failed; see the on-screen message.');
+    }
     finally { setBusy(''); }
   };
   const pickFiles = () => safeRun('Files selected', async () => {
@@ -207,42 +230,78 @@ function DeviceAccess({ palette, record, setError }: { palette: typeof colors.da
     const assets = result.assets.map((item) => ({ name: item.name, size: item.size, mimeType: item.mimeType }));
     setDocs(assets); await record('User-selected files', 'allowed', `${assets.length} item(s); names only, not uploaded`);
   });
+  const pickFolder = () => safeRun('Folder access', async () => {
+    if (Platform.OS !== 'android') throw new Error('Folder selection is available on Android in this build. On iPhone, use the Files picker to choose individual documents.');
+    const selection = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+    if (!selection.granted) throw new PermissionDeniedError('Folder access was canceled or denied by the operating system.');
+    const children = await FileSystem.StorageAccessFramework.readDirectoryAsync(selection.directoryUri);
+    setFolderItemCount(children.length);
+    await record('User-selected folder', 'allowed', `${children.length} direct items listed locally; names and contents not logged`);
+  });
+  const openPermissionSettings = () => safeRun('Permission settings', async () => {
+    await Linking.openSettings();
+    await record('System permission settings opened', 'completed', 'Review or revoke app grants in operating system settings.');
+  });
   const askMic = () => safeRun('Microphone permission', async () => {
     const permission = await AudioModule.requestRecordingPermissionsAsync();
     setMicState(permission.granted ? 'Granted by operating system' : 'Denied by operating system');
     await record('Microphone permission', permission.granted ? 'allowed' : 'blocked', 'Foreground, user-triggered only');
     if (permission.granted) await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
   });
+  const requestCameraAccess = () => safeRun('Camera permission', async () => {
+    const permission = await requestCameraPermission();
+    if (!permission.granted) throw new PermissionDeniedError('Camera permission was not granted.');
+    await record('Camera permission', 'allowed', 'Foreground camera use, started by the user.');
+  });
+  const finishMicTest = async () => {
+    if (!recordingActive.current) return;
+    recordingActive.current = false;
+    if (recordingTimer.current) { clearTimeout(recordingTimer.current); recordingTimer.current = null; }
+    const uriBeforeStop = recorder.uri;
+    await recorder.stop();
+    const uri = recorder.uri ?? uriBeforeStop;
+    let removed = false;
+    if (uri) {
+      try { await FileSystem.deleteAsync(uri, { idempotent: true }); removed = true; } catch { removed = false; }
+    }
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+    setMicState(removed ? 'Test complete — temporary recording deleted' : 'Test complete — temporary-file cleanup could not be confirmed');
+    await record('Microphone test completed', removed ? 'completed' : 'failed', removed ? 'Temporary recording removed from app cache; no upload' : 'Could not confirm temporary recording removal; no upload');
+  };
   const recordMic = () => safeRun('Microphone test', async () => {
     if (!recorderState.isRecording) {
       if (micState !== 'Granted by operating system') throw new Error('Grant microphone access first.');
-      await recorder.prepareToRecordAsync(); recorder.record();
+      await recorder.prepareToRecordAsync(); recorder.record(); recordingActive.current = true;
+      recordingTimer.current = setTimeout(() => {
+        setBusy('Stopping microphone test');
+        void finishMicTest().catch(async (err) => {
+          setMicState('Test stop failed — check system settings and try again');
+          await record('Microphone test stop', 'failed', 'Could not stop and clean up the temporary recording.');
+          setError(friendlyError(err));
+        }).finally(() => setBusy(''));
+      }, 15_000);
+      setMicState('Recording a short local test — auto-stops in 15 seconds');
       await record('Microphone test started', 'allowed', 'Short local recording; no upload');
       return;
     }
-      const uri = recorder.uri;
-      await recorder.stop();
-      if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
-      setRecordingUri('');
-      setMicState('Test complete — temporary recording deleted');
-    await record('Microphone test completed', 'completed', 'Temporary app-cache recording');
+    await finishMicTest();
   });
   const inspectContacts = () => safeRun('Contacts access', async () => {
     const permission = await Contacts.requestPermissionsAsync();
-    if (!permission.granted) { await record('Contacts permission', 'blocked', 'Denied by operating system'); throw new Error('Contacts access was not granted. You can change it in system settings.'); }
+    if (!permission.granted) throw new PermissionDeniedError('Contacts access was not granted. You can change it in system settings.');
     const result = await Contacts.getContactsAsync({ fields: [Contacts.Fields.Name, Contacts.Fields.PhoneNumbers], pageSize: 10, sort: Contacts.SortTypes.FirstName });
     const names = result.data.slice(0, 5).map((c) => c.name || 'Unnamed contact'); setContacts(names);
     await record('Contacts viewed', 'completed', `${result.data.length} contact(s) available; details remain on device`);
   });
   const getLocation = () => safeRun('Location access', async () => {
     const permission = await Location.requestForegroundPermissionsAsync();
-    if (!permission.granted) { await record('Location permission', 'blocked', 'Denied by operating system'); throw new Error('Location was not granted.'); }
+    if (!permission.granted) throw new PermissionDeniedError('Location was not granted.');
     const result = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
     setCoords(`${result.coords.latitude.toFixed(4)}, ${result.coords.longitude.toFixed(4)}`);
     await record('Current location checked', 'completed', 'One foreground reading; not saved to cloud');
   });
   const takePhoto = () => safeRun('Camera capture', async () => {
-    if (!cameraPermission?.granted) { const result = await requestCameraPermission(); if (!result.granted) throw new Error('Camera permission was not granted.'); }
+    if (!cameraPermission?.granted) throw new PermissionDeniedError('Camera permission was not granted.');
     const image = await cameraRef.current?.takePictureAsync({ quality: 0.6 });
     if (image?.uri) { setPhotoUri(image.uri); setCameraOpen(false); await record('Camera preview captured', 'completed', 'Temporary local preview; no upload'); }
   });
@@ -254,7 +313,7 @@ function DeviceAccess({ palette, record, setError }: { palette: typeof colors.da
   });
   const scheduleTestNotification = () => safeRun('Notification permission', async () => {
     const status = await Notifications.requestPermissionsAsync();
-    if (!status.granted) throw new Error('Notifications were not granted.');
+    if (!status.granted) throw new PermissionDeniedError('Notifications were not granted.');
     await Notifications.scheduleNotificationAsync({ content: { title: 'Tasklets by: GoDesk', body: 'Your local notification test worked.' }, trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 3 } });
     await record('Local notification scheduled', 'completed', 'A single test alert in 3 seconds');
   });
@@ -262,9 +321,11 @@ function DeviceAccess({ palette, record, setError }: { palette: typeof colors.da
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.pageContent}>
     <View style={[styles.heroCard, { backgroundColor: BRAND }]}><View style={styles.heroGlow} /><Text style={styles.heroKicker}>YOUR DEVICE · YOUR CHOICE</Text><Text style={styles.heroTitle}>Access, one clear grant at a time.</Text><Text style={styles.heroBody}>Every sensor or file picker below is started by you, uses the operating-system prompt, and stays local unless you explicitly share it from the system UI.</Text></View>
     <View style={layoutWide ? styles.cardGrid : undefined}>
-      <InfoCard palette={palette} icon="folder-open-outline" title="Files & folders" detail="Choose specific documents through the system picker. This app only displays selected file names and sizes; it does not upload or index file contents.">
+      <InfoCard palette={palette} icon="folder-open-outline" title="Files & folders" detail="Choose documents through the system picker. Android also supports selecting a folder and counting its direct items. This app does not upload or read file contents.">
         <Pressable style={styles.actionButton} onPress={() => void pickFiles()} disabled={!!busy}><Ionicons name="document-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>{busy === 'Files selected' ? 'Opening picker…' : 'Choose files'}</Text></Pressable>
         {docs.map((file, i) => <Text key={`${file.name}-${i}`} style={[styles.selectedItem, { color: palette.text }]}>{file.name} · {bytes(file.size)}</Text>)}
+        {Platform.OS === 'android' ? <Pressable style={styles.actionButton} onPress={() => void pickFolder()} disabled={!!busy}><Ionicons name="folder-open-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>Choose a folder</Text></Pressable> : <Text style={[styles.smallDisclosure, { color: palette.muted }]}>iPhone: folder selection is not enabled in this build; choose individual documents through Files.</Text>}
+        {folderItemCount !== null ? <Text style={[styles.selectedItem, { color: palette.text }]}>Selected Android folder · {folderItemCount} direct item(s) counted; no path or contents saved</Text> : null}
       </InfoCard>
       <InfoCard palette={palette} icon="camera-outline" title="Camera" detail={cameraPermission?.granted ? 'Operating system currently allows camera access.' : 'Camera access is requested only when you open the preview. Captures stay in temporary app storage.'}>
         <View style={styles.buttonRow}><Pressable style={styles.actionButton} onPress={() => setCameraOpen(true)}><Ionicons name="camera-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>Open camera preview</Text></Pressable><Pressable onPress={() => setPhotoUri('')}><Text style={[styles.secondaryText, { color: palette.muted }]}>Clear preview</Text></Pressable></View>
@@ -273,7 +334,7 @@ function DeviceAccess({ palette, record, setError }: { palette: typeof colors.da
       <InfoCard palette={palette} icon="mic-outline" title="Microphone & speaker" detail="Mic permission is only used for a short, manual recording test. Speaker playback needs no microphone permission and is entirely local.">
         <View style={styles.buttonRow}><Pressable style={styles.actionButton} onPress={() => void askMic()} disabled={!!busy}><Ionicons name="mic-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>Request microphone</Text></Pressable><Pressable style={styles.actionButton} onPress={() => { speaker.seekTo(0); speaker.play(); void record('Speaker test', 'completed', 'Local tone; no data sent'); }}><Ionicons name="volume-high-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>Test speaker</Text></Pressable></View>
         <Pressable style={[styles.actionButton, { marginTop: 9 }]} onPress={() => void recordMic()} disabled={!!busy}><Ionicons name={recorderState.isRecording ? 'stop-circle-outline' : 'radio-outline'} size={17} color={BRAND} /><Text style={styles.actionButtonText}>{recorderState.isRecording ? 'Stop short recording' : 'Record short mic test'}</Text></Pressable>
-        <Text style={[styles.smallDisclosure, { color: palette.muted }]}>{micState}{recordingUri ? ' · a temporary recording is available in app cache' : ''}</Text>
+        <Text style={[styles.smallDisclosure, { color: palette.muted }]}>{micState}</Text>
       </InfoCard>
       <InfoCard palette={palette} icon="people-outline" title="Contacts" detail="View a few contact names on this screen after you grant access. Numbers and contact data are never added to the activity log or sent to Tasklet.">
         <Pressable style={styles.actionButton} onPress={() => void inspectContacts()} disabled={!!busy}><Ionicons name="people-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>Request access & view contacts</Text></Pressable>
@@ -292,10 +353,13 @@ function DeviceAccess({ palette, record, setError }: { palette: typeof colors.da
         <View style={styles.buttonRow}><Pressable style={styles.actionButton} onPress={() => void openPhoneApp('tel')}><Ionicons name="call-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>Open dialer</Text></Pressable><Pressable style={styles.actionButton} onPress={() => void openPhoneApp('sms')}><Ionicons name="chatbubble-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>Compose SMS</Text></Pressable></View>
       </InfoCard>
     </View>
+    <InfoCard palette={palette} icon="settings-outline" title="Review or revoke access" detail="The operating system controls sensor and file grants. Open this app’s system settings to review or revoke them; Tasklets cannot silently override an OS decision.">
+      <Pressable style={styles.actionButton} onPress={() => void openPermissionSettings()} disabled={!!busy}><Ionicons name="settings-outline" size={17} color={BRAND} /><Text style={styles.actionButtonText}>Open system permission settings</Text></Pressable>
+    </InfoCard>
     <InfoCard palette={palette} icon="information-circle-outline" title="Not available to a normal mobile app" detail="Full installed-app inventory, remote control of other apps, arbitrary all-files access, SMS inbox/call logs, silent SMS or calling, and covert screen capture are blocked by iOS/Android or store policy. Screen sharing must use a separate system-mediated flow and is not enabled in this build." />
     <Modal visible={cameraOpen} animationType="slide" onRequestClose={() => setCameraOpen(false)}><SafeAreaView style={styles.cameraModal}>
       <View style={styles.cameraHeader}><Text style={styles.cameraTitle}>Camera preview</Text><Pressable onPress={() => setCameraOpen(false)} accessibilityLabel="Close camera"><Ionicons name="close" size={24} color="#fff" /></Pressable></View>
-      {cameraPermission?.granted ? <CameraView ref={cameraRef} style={styles.cameraView} facing="back" /> : <View style={styles.cameraGrant}><Text style={styles.cameraGrantText}>Camera access will be requested from your operating system.</Text><Pressable style={styles.primaryButton} onPress={() => void requestCameraPermission()}><Text style={styles.primaryButtonText}>Allow camera</Text></Pressable></View>}
+      {cameraPermission?.granted ? <CameraView ref={cameraRef} style={styles.cameraView} facing="back" /> : <View style={styles.cameraGrant}><Text style={styles.cameraGrantText}>Camera access will be requested from your operating system.</Text><Pressable style={styles.primaryButton} onPress={() => void requestCameraAccess()}><Text style={styles.primaryButtonText}>Allow camera</Text></Pressable></View>}
       {cameraPermission?.granted && <Pressable style={styles.captureButton} onPress={() => void takePhoto()}><Ionicons name="radio-button-on" size={48} color="#fff" /><Text style={styles.captureLabel}>Capture temporary preview</Text></Pressable>}
       <Text style={styles.cameraPrivacy}>Captured locally only. The image is not uploaded or saved to Photos.</Text>
     </SafeAreaView></Modal>
