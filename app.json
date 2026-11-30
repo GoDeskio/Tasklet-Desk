@@ -20,7 +20,7 @@
       }
     },
     "android": {
-      "package": "ai.tasklet.godesk.mobile.native",
+      "package": "ai.tasklet.godesk.mobile.client",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#0E1B2A",

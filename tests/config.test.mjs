@@ -7,7 +7,7 @@ const config = JSON.parse(await readFile(new URL('../app.json', import.meta.url)
 test('mobile branding and platform identifiers are configured', () => {
   assert.equal(config.name, 'Tasklets by: GoDesk');
   assert.equal(config.ios.bundleIdentifier, 'ai.tasklet.godesk.mobile');
-  assert.equal(config.android.package, 'ai.tasklet.godesk.mobile.native');
+  assert.equal(config.android.package, 'ai.tasklet.godesk.mobile.client');
   assert.equal(config.orientation, 'default');
   assert.ok(config.icon && config.web.favicon);
   assert.ok(config.plugins.some((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-secure-store'));
