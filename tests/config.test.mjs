@@ -47,8 +47,12 @@ test('local device controls and activity live under Settings, with a clear hoste
   const appSource = await readFile(new URL('../App.tsx', import.meta.url), 'utf8');
   const nativeScreen = await readFile(new URL('../src/NativeDashboard.tsx', import.meta.url), 'utf8');
   assert.match(appSource, /type Tab = 'dashboard' \| 'settings'/);
+  assert.match(appSource, /sidebarNav/);
   assert.match(appSource, /settingsPage === 'access' && <DeviceAccess/);
   assert.match(appSource, /settingsPage === 'activity'/);
   assert.match(nativeScreen, /Open full Tasklet dashboard in browser/);
   assert.match(nativeScreen, /Linking\.openURL\('https:\/\/tasklet\.ai\/login'\)/);
+  assert.match(nativeScreen, /wideCards && styles\.toolGrid/);
+  for (const area of ['New thread', 'Channels', 'Automations', 'Knowledge', 'Connections', 'More', 'PINNED', 'Browse your threads']) assert.ok(nativeScreen.includes(area), `dashboard should include ${area}`);
+  assert.match(nativeScreen, /tbg:pinned-threads:v1:/);
 });
