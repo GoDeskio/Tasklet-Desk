@@ -6,7 +6,8 @@ const config = JSON.parse(await readFile(new URL('../app.json', import.meta.url)
 
 test('mobile branding and platform identifiers are configured', () => {
   assert.equal(config.name, 'Tasklets by: GoDesk');
-  assert.equal(config.ios.bundleIdentifier, config.android.package);
+  assert.equal(config.ios.bundleIdentifier, 'ai.tasklet.godesk.mobile');
+  assert.equal(config.android.package, 'ai.tasklet.godesk.mobile.client');
   assert.equal(config.orientation, 'default');
   assert.ok(config.icon && config.web.favicon);
   assert.ok(config.plugins.some((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-secure-store'));
@@ -40,4 +41,14 @@ test('Tasklet screens are native and do not embed the hosted dashboard', async (
   assert.match(appSource, /15_000/);
   assert.ok(packageJson.dependencies['expo-secure-store']);
   assert.ok(packageJson.dependencies['@modelcontextprotocol/client']);
+});
+
+test('local device controls and activity live under Settings, with a clear hosted-dashboard path', async () => {
+  const appSource = await readFile(new URL('../App.tsx', import.meta.url), 'utf8');
+  const nativeScreen = await readFile(new URL('../src/NativeDashboard.tsx', import.meta.url), 'utf8');
+  assert.match(appSource, /type Tab = 'dashboard' \| 'settings'/);
+  assert.match(appSource, /settingsPage === 'access' && <DeviceAccess/);
+  assert.match(appSource, /settingsPage === 'activity'/);
+  assert.match(nativeScreen, /Open full Tasklet dashboard in browser/);
+  assert.match(nativeScreen, /Linking\.openURL\('https:\/\/tasklet\.ai\/login'\)/);
 });
