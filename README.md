@@ -4,9 +4,9 @@ This Expo / React Native project is being changed from a hosted-dashboard WebVie
 
 ## Sign-in and account storage
 
-- Sign-in is started through Tasklet’s MCP OAuth flow in the operating system’s secure browser session. The app does not collect Tasklet or Google passwords.
+- Sign-in is started through Tasklet’s MCP OAuth flow in a secure browser session. The app does not collect Tasklet or Google passwords.
 - OAuth client registration, tokens, PKCE verifier, discovery data, and OAuth state are kept in `expo-secure-store`, namespaced to the selected account workspace. Non-secret labels and appearance settings stay in AsyncStorage.
-- The OAuth callback uses the app scheme `tasklets-godesk://oauth/callback`. The callback state and app-link host/path are checked before the MCP client exchanges the authorization code.
+- The OAuth client registers an ephemeral loopback callback (`http://127.0.0.1:<port>/oauth/callback`) using the same redirect pattern as the desktop client. A short-lived native listener binds only to device loopback, accepts one exact callback with the current OAuth state, and is closed after the attempt. The authorization code is never placed in the app-link return link or callback page.
 - The MCP SDK's PKCE flow needs secure random bytes and SHA-256. The app installs a small Web Crypto compatibility surface backed by Expo's native crypto module before loading the SDK; this has passed TypeScript and Metro export checks but is not yet verified in a device runtime.
 - Account workspaces have separate local credentials. Existing WebView cookies are not migrated; each account must authorize once in its workspace.
 - “Sign out” closes the connection and deletes this app’s local credentials. This code does not establish that the Tasklet authorization service revokes the server-side grant; users can manage that separately in Tasklet Settings → Connections.
@@ -25,4 +25,4 @@ The app cannot silently install or update itself; Android distribution/update be
 
 ## Verification
 
-Run `npm ci`, `npm run typecheck`, `npm test`, and `npm run export`. Native builds require Android SDK tooling or Xcode. JavaScript export and CI packaging do not prove that OAuth redirects work against Tasklet, an account remains signed in after process restart, logout revokes server-side access, or the app works on a physical device. Those behaviors require live Tasklet authorization and on-device testing. No native app release should be described as verified before those checks pass.
+Run `npm ci`, `npm run typecheck`, `npm test`, and `npm run export`. Native builds require Android SDK tooling or Xcode. JavaScript export and CI packaging do not prove that OAuth redirects work against Tasklet, an account remains signed in after process restart, logout revokes server-side access, or the app works on a physical device. The previous test build used a custom-scheme callback that Tasklet rejected during client registration; this loopback correction is not yet verified against Tasklet or on a device. No native app release should be described as verified before those checks pass.
