@@ -19,7 +19,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { NativeDashboard } from './src/NativeDashboard';
 import { removeSavedTaskletWorkspace } from './src/native-tasklet';
 
-type Tab = 'dashboard' | 'access' | 'activity' | 'settings';
+type Tab = 'dashboard' | 'settings';
+type SettingsPage = 'overview' | 'access' | 'activity';
 type Workspace = { id: string; name: string };
 type AuditItem = { at: string; action: string; outcome: 'allowed' | 'completed' | 'blocked' | 'failed'; detail: string };
 type DocItem = { name: string; size?: number | null; mimeType?: string | null };
@@ -29,8 +30,6 @@ const BRAND = '#0E1B2A';
 const ACCENT = '#A6E0CE';
 const tabs: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: 'grid-outline' },
-  { id: 'access', label: 'Device access', icon: 'shield-checkmark-outline' },
-  { id: 'activity', label: 'Activity', icon: 'time-outline' },
   { id: 'settings', label: 'Settings', icon: 'settings-outline' },
 ];
 
@@ -43,6 +42,7 @@ export default function App() {
   const { width } = useWindowDimensions();
   const wide = width >= 760;
   const [tab, setTab] = useState<Tab>('dashboard');
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>('overview');
   const [dark, setDark] = useState(true);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([{ id: 'personal', name: 'Personal' }]);
   const [activeId, setActiveId] = useState('personal');
@@ -144,9 +144,10 @@ export default function App() {
         <View style={[styles.pageHeading, { borderBottomColor: palette.border }]}><View><Text style={[styles.kicker, { color: palette.muted }]}>TASKLETS BY: GODESK</Text><Text style={[styles.pageTitle, { color: palette.text }]}>{tabs.find((t) => t.id === tab)?.label}</Text></View><View style={styles.onlinePill}><View style={[styles.onlineDot, { backgroundColor: tab === 'dashboard' ? '#47B798' : '#8797A6' }]} /><Text style={[styles.onlineText, { color: palette.muted }]}>{tab === 'dashboard' ? 'Native client' : 'On device'}</Text></View></View>
         {!!error && <Pressable onPress={() => setError('')} style={[styles.errorBanner, { backgroundColor: palette.errorBg }]}><Ionicons name="alert-circle-outline" size={18} color="#C95252" /><Text style={{ color: palette.text, flex: 1 }}>{error}</Text><Ionicons name="close" size={18} color={palette.muted} /></Pressable>}
         {tab === 'dashboard' && <NativeDashboard key={activeId} workspaceId={activeId} workspaceName={activeWorkspace?.name ?? 'Personal'} palette={palette} onAudit={record} />}
-        {tab === 'access' && <DeviceAccess palette={palette} record={record} setError={setError} />}
-        {tab === 'activity' && <ScrollView contentContainerStyle={styles.pageContent}>{audit.length === 0 ? <EmptyCard palette={palette} title="No device activity yet" body="When you grant a capability or run a local test, a privacy-minimal entry appears here." /> : audit.map((entry, i) => <View key={`${entry.at}-${i}`} style={[styles.auditCard, { backgroundColor: palette.surface, borderColor: palette.border }]}><View style={[styles.auditDot, { backgroundColor: entry.outcome === 'failed' || entry.outcome === 'blocked' ? '#D16868' : ACCENT }]} /><View style={{ flex: 1 }}><Text style={[styles.auditTitle, { color: palette.text }]}>{entry.action}</Text><Text style={[styles.auditDetail, { color: palette.muted }]}>{entry.detail}</Text><Text style={[styles.auditTime, { color: palette.muted }]}>{new Date(entry.at).toLocaleString()}</Text></View></View>)}</ScrollView>}
-        {tab === 'settings' && <ScrollView contentContainerStyle={styles.pageContent}>
+        {tab === 'settings' && <View style={[styles.settingsNav, { borderBottomColor: palette.border }]}>{([
+          ['overview', 'General', 'options-outline'], ['access', 'Device access', 'shield-checkmark-outline'], ['activity', 'Activity', 'time-outline'],
+        ] as const).map(([id, label, icon]) => <Pressable key={id} onPress={() => setSettingsPage(id)} accessibilityRole="tab" accessibilityState={{ selected: settingsPage === id }} style={[styles.settingsNavItem, settingsPage === id && { backgroundColor: darkTint }]}><Ionicons name={icon} size={16} color={settingsPage === id ? BRAND : palette.muted} /><Text style={[styles.settingsNavLabel, { color: settingsPage === id ? BRAND : palette.muted }]}>{label}</Text></Pressable>)}</View>}
+        {tab === 'settings' && settingsPage === 'overview' && <ScrollView contentContainerStyle={styles.pageContent}>
           <InfoCard palette={palette} icon="color-palette-outline" title="Appearance" detail={`Current: ${dark ? 'Dark navy' : 'Light slate'}. Your choice stays on this device.`}><Pressable style={styles.actionButton} onPress={() => void changeTheme()}><Ionicons name={dark ? 'sunny-outline' : 'moon-outline'} size={17} color={BRAND} /><Text style={styles.actionButtonText}>Switch to {dark ? 'light' : 'dark'} mode</Text></Pressable></InfoCard>
           <InfoCard palette={palette} icon="people-outline" title="Account workspaces" detail="Up to 12 account workspaces can be stored on this device. Each workspace has its own OAuth client state and tokens in operating-system secure storage. Your Tasklet account and cloud work remain hosted by Tasklet and are not copied between accounts.">
             {workspaces.map((w) => <View key={w.id} style={styles.workspaceRow}><Text style={[styles.workspaceRowName, { color: palette.text }]}>{w.name}{w.id === activeId ? ' · active' : ''}</Text><Pressable onPress={() => openWorkspaceEditor(w)} accessibilityLabel={`Rename ${w.name}`}><Ionicons name="pencil-outline" size={17} color={palette.muted} /></Pressable><Pressable onPress={() => removeWorkspace(w)} accessibilityLabel={`Remove ${w.name}`}><Ionicons name="trash-outline" size={17} color="#C95252" /></Pressable></View>)}
@@ -159,6 +160,8 @@ export default function App() {
           </InfoCard>
           <Text style={[styles.versionText, { color: palette.muted }]}>Tasklets by: GoDesk · Mobile 1.0.0{Platform.OS === 'ios' ? ' · iPhone/iPad' : ' · Android'}</Text>
         </ScrollView>}
+        {tab === 'settings' && settingsPage === 'access' && <DeviceAccess palette={palette} record={record} setError={setError} />}
+        {tab === 'settings' && settingsPage === 'activity' && <ScrollView contentContainerStyle={styles.pageContent}>{audit.length === 0 ? <EmptyCard palette={palette} title="No device activity yet" body="When you grant a capability or run a local test, a privacy-minimal entry appears here." /> : audit.map((entry, i) => <View key={`${entry.at}-${i}`} style={[styles.auditCard, { backgroundColor: palette.surface, borderColor: palette.border }]}><View style={[styles.auditDot, { backgroundColor: entry.outcome === 'failed' || entry.outcome === 'blocked' ? '#D16868' : ACCENT }]} /><View style={{ flex: 1 }}><Text style={[styles.auditTitle, { color: palette.text }]}>{entry.action}</Text><Text style={[styles.auditDetail, { color: palette.muted }]}>{entry.detail}</Text><Text style={[styles.auditTime, { color: palette.muted }]}>{new Date(entry.at).toLocaleString()}</Text></View></View>)}</ScrollView>}
       </View>
       {!wide && <View style={[styles.bottomNav, { backgroundColor: palette.surface, borderColor: palette.border }]}>{tabs.map((item) => <NavItem key={item.id} item={item} active={tab === item.id} palette={palette} onPress={() => setTab(item.id)} />)}</View>}
     </View>
@@ -386,6 +389,7 @@ const styles = StyleSheet.create({
   headerLower: { flexDirection: 'row', alignItems: 'center', marginTop: 14, gap: 8 }, workspaceButton: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#1B2A3A', borderColor: '#344759', borderWidth: 1, borderRadius: 13, padding: 9 }, avatar: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#9EDBC9', alignItems: 'center', justifyContent: 'center' }, avatarText: { color: '#112431', fontSize: 15, fontWeight: '800' }, workspaceName: { color: '#EDF4F8', fontSize: 13, fontWeight: '700' }, workspaceSub: { color: '#A9B9C8', fontSize: 10, marginTop: 2 }, smallHeaderAction: { padding: 10 },
   rail: { width: 168, borderRightWidth: 1, padding: 10, paddingTop: 24 }, railItem: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 11, marginBottom: 7 }, railActive: { borderLeftWidth: 3, borderLeftColor: '#3A8876' }, railLabel: { fontSize: 13, fontWeight: '700' },
   contentColumn: { flex: 1, minWidth: 0 }, pageHeading: { paddingHorizontal: 18, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, kicker: { fontSize: 9, letterSpacing: 1.5, fontWeight: '800' }, pageTitle: { fontSize: 22, fontWeight: '800', marginTop: 1 }, onlinePill: { flexDirection: 'row', gap: 6, alignItems: 'center' }, onlineDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#47B798' }, onlineText: { fontSize: 10, fontWeight: '600' },
+  settingsNav: { flexDirection: 'row', gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth }, settingsNavItem: { flex: 1, minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 9, paddingHorizontal: 5, paddingVertical: 7 }, settingsNavLabel: { fontSize: 10, fontWeight: '800' },
   webContainer: { flex: 1, minHeight: 250, backgroundColor: '#fff' }, webLoading: { ...StyleSheet.absoluteFill, zIndex: 2, alignItems: 'center', justifyContent: 'center' }, dashboardNote: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 40, paddingHorizontal: 12 }, noteText: { fontSize: 10, flex: 1 }, openWeb: { color: '#2A806F', fontWeight: '800', fontSize: 12, padding: 5 },
   bottomNav: { flexDirection: 'row', borderTopWidth: 1, paddingHorizontal: 4, paddingTop: 5, paddingBottom: Math.max(4, NativeStatusBar.currentHeight ? 5 : 7) }, tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 7, gap: 3, borderRadius: 10 }, tabLabel: { fontSize: 9, fontWeight: '700' },
   pageContent: { padding: 14, paddingBottom: 28, gap: 12 }, heroCard: { padding: 19, borderRadius: 19, overflow: 'hidden' }, heroGlow: { position: 'absolute', width: 130, height: 130, borderRadius: 80, backgroundColor: '#1C4451', right: -25, top: -36, opacity: 0.6 }, heroKicker: { color: '#A6E0CE', fontSize: 10, letterSpacing: 1.3, fontWeight: '800' }, heroTitle: { color: '#F4F8FA', fontSize: 23, fontWeight: '800', marginTop: 10, lineHeight: 29 }, heroBody: { color: '#CED8E1', fontSize: 13, lineHeight: 19, marginTop: 8 },

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet,
+  ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, StyleSheet,
   Text, TextInput, View,
 } from 'react-native';
 import {
@@ -164,6 +164,11 @@ export function NativeDashboard({ workspaceId, workspaceName, palette, onSignedO
     );
   };
 
+  const openHostedDashboard = async () => {
+    try { await Linking.openURL('https://tasklet.ai/login'); }
+    catch { setError('Could not open Tasklet in your browser. Check that a browser is available and try again.'); }
+  };
+
   return <View style={styles.root}>
     <View style={[styles.intro, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={styles.introRow}>
@@ -172,6 +177,8 @@ export function NativeDashboard({ workspaceId, workspaceName, palette, onSignedO
         {session && <Pressable onPress={signOut} disabled={!!busy} accessibilityRole="button" accessibilityLabel="Sign out of this account on this device" style={styles.signOut}><Ionicons name="log-out-outline" size={18} color="#9C3841" /><Text style={styles.signOutText}>Sign out</Text></Pressable>}
       </View>
       <Text style={[styles.description, { color: palette.muted }]}>{session ? 'This workspace has its own OAuth credentials stored in the device secure store. Actions below come directly from the Tasklet MCP service.' : 'Sign in through Tasklet’s authorization service in your system browser. The app never asks you to enter a Tasklet or Google password here.'}</Text>
+      <Pressable onPress={() => void openHostedDashboard()} style={[styles.browserLink, { borderColor: palette.border }]} accessibilityRole="link"><Ionicons name="open-outline" size={16} color={palette.text} /><Text style={[styles.browserLinkText, { color: palette.text }]}>Open full Tasklet dashboard in browser</Text><Ionicons name="chevron-forward" size={15} color={palette.muted} /></Pressable>
+      <Text style={[styles.browserNote, { color: palette.muted }]}>The native app exposes Tasklet actions; the full hosted dashboard opens separately in your browser and may need its own sign-in.</Text>
       {!session && <Pressable style={[styles.connectButton, busy && { opacity: 0.7 }]} onPress={() => void connect()} disabled={!!busy} accessibilityRole="button">
         {busy === 'connecting' ? <ActivityIndicator color="#102331" /> : <Ionicons name="key-outline" size={18} color="#102331" />}
         <Text style={styles.connectText}>{busy === 'connecting' ? 'Connecting securely…' : hasCredentials ? 'Reconnect this account' : 'Sign in to Tasklet'}</Text>
@@ -226,6 +233,9 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 9, fontWeight: '800', letterSpacing: 1.2 },
   title: { fontSize: 17, fontWeight: '800', marginTop: 3 },
   description: { fontSize: 12, lineHeight: 18, marginTop: 11 },
+  browserLink: { marginTop: 11, minHeight: 40, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  browserLinkText: { flex: 1, fontSize: 11, fontWeight: '800' },
+  browserNote: { fontSize: 10, lineHeight: 14, marginTop: 5 },
   connectButton: { marginTop: 13, backgroundColor: '#A6E0CE', minHeight: 44, borderRadius: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 },
   connectText: { fontSize: 13, fontWeight: '800', color: '#102331' },
   signOut: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 7 },

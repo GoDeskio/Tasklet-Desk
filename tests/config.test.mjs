@@ -42,3 +42,13 @@ test('Tasklet screens are native and do not embed the hosted dashboard', async (
   assert.ok(packageJson.dependencies['expo-secure-store']);
   assert.ok(packageJson.dependencies['@modelcontextprotocol/client']);
 });
+
+test('local device controls and activity live under Settings, with a clear hosted-dashboard path', async () => {
+  const appSource = await readFile(new URL('../App.tsx', import.meta.url), 'utf8');
+  const nativeScreen = await readFile(new URL('../src/NativeDashboard.tsx', import.meta.url), 'utf8');
+  assert.match(appSource, /type Tab = 'dashboard' \| 'settings'/);
+  assert.match(appSource, /settingsPage === 'access' && <DeviceAccess/);
+  assert.match(appSource, /settingsPage === 'activity'/);
+  assert.match(nativeScreen, /Open full Tasklet dashboard in browser/);
+  assert.match(nativeScreen, /Linking\.openURL\('https:\/\/tasklet\.ai\/login'\)/);
+});
