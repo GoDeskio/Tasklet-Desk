@@ -3,5 +3,12 @@
   "compilerOptions": {
     "strict": true
   },
-  "include": ["App.tsx", "index.ts", "src/**/*.ts", "src/**/*.tsx", "src/**/*.d.mts"]
+  "include": [
+    "App.tsx",
+    "index.ts",
+    "src/NativeDashboard.tsx",
+    "src/crypto-polyfill.ts",
+    "src/native-tasklet.ts",
+    "src/native-auth-utils.d.mts"
+  ]
 }
