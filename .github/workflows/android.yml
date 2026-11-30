@@ -35,7 +35,7 @@ jobs:
         run: cd android && ./gradlew --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: Tasklets-by-GoDesk-Android-test-APK-debug-signed
+          name: Tasklets-by-GoDesk-Android-side-by-side-test-APK-debug-signed
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
