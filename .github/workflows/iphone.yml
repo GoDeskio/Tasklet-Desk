@@ -1,0 +1,46 @@
+name: iPhone simulator validation
+
+on:
+  push:
+    branches: [iphone]
+  pull_request:
+    branches: [iphone]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run export
+      - name: Generate native iOS project
+        run: npx expo prebuild --platform ios --clean --no-install
+      - name: Install CocoaPods
+        run: cd ios && pod install --repo-update
+      - name: Build unsigned iOS Simulator app
+        run: >-
+          xcodebuild -workspace ios/TaskletsbyGoDesk.xcworkspace
+          -scheme TaskletsbyGoDesk
+          -configuration Release
+          -sdk iphonesimulator
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO build
+      - name: Package simulator app (not an iPhone installer)
+        run: ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release-iphonesimulator/TaskletsbyGoDesk.app tasklets-by-godesk-iphone-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tasklets-by-GoDesk-iPhone-simulator-only
+          path: tasklets-by-godesk-iphone-simulator.zip
+          if-no-files-found: error
+          retention-days: 14

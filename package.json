@@ -1,68 +1,46 @@
 {
-  "name": "tasklet-desktop",
-  "version": "1.1.0",
+  "name": "tasklets-by-godesk",
+  "version": "1.0.0",
   "private": true,
-  "description": "A cross-platform Tasklet desktop companion with secure MCP sign-in and explicit local permissions.",
-  "author": { "name": "GoDeskio", "email": "admin@godesk.io" },
-  "homepage": "https://tasklet.ai/",
-  "desktopName": "tasklet-desktop",
-  "license": "UNLICENSED",
-  "main": "out/main/index.js",
+  "main": "index.ts",
   "scripts": {
-    "dev": "electron-vite dev",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "electron-vite build",
-    "dist:win": "npm run build && electron-builder --win nsis --publish never",
-    "dist:mac": "npm run build && electron-builder --mac dmg --publish never",
-    "dist:linux": "npm run build && electron-builder --linux AppImage deb --publish never",
-    "test": "node --test tests/*.test.mjs"
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "export": "expo export --platform android --platform ios"
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "^2.0.0",
-    "electron-updater": "^6.6.2",
-    "lucide-react": "^0.468.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@expo/vector-icons": "^15.0.2",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "expo": "~58.1.0",
+    "expo-asset": "~58.0.21",
+    "expo-audio": "~58.0.12",
+    "expo-camera": "~58.0.14",
+    "expo-crypto": "~58.0.0",
+    "expo-contacts": "~58.0.11",
+    "expo-document-picker": "~58.0.5",
+    "expo-file-system": "~58.0.15",
+    "expo-font": "~58.0.12",
+    "expo-location": "~58.0.23",
+    "expo-notifications": "~58.1.10",
+    "expo-splash-screen": "~58.0.15",
+    "expo-secure-store": "~58.0.0",
+    "expo-status-bar": "~58.0.5",
+    "expo-system-ui": "~58.0.7",
+    "expo-web-browser": "~58.1.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-tcp-socket": "6.4.3",
+    "react-native-safe-area-context": "~5.11.1"
   },
   "devDependencies": {
-    "@types/node": "^22.13.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^40.0.0",
-    "electron-builder": "^26.0.12",
-    "electron-vite": "^3.0.0",
-    "typescript": "^5.7.3",
-    "vite": "^6.1.0"
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
   },
-  "build": {
-    "appId": "ai.tasklet.desktop",
-    "productName": "Tasklet Desktop",
-    "asar": true,
-    "directories": { "output": "release", "buildResources": "assets/icons" },
-    "publish": [{ "provider": "github", "owner": "GoDeskio", "repo": "Tasklet-Desk", "releaseType": "release" }],
-    "files": ["out/**/*", "package.json"],
-    "extraResources": ["assets/icons/**/*"],
-    "mac": {
-      "category": "public.app-category.productivity",
-      "icon": "assets/icons/icon.icns",
-      "target": ["dmg"],
-      "extendInfo": { "NSHighResolutionCapable": true }
-    },
-    "win": { "icon": "assets/icons/icon.ico", "target": ["nsis"] },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
-    },
-    "linux": {
-      "category": "Utility",
-      "icon": "assets/icons",
-      "syncDesktopName": true,
-      "maintainer": "GoDeskio <admin@godesk.io>",
-      "target": ["AppImage", "deb"]
-    }
+  "overrides": {
+    "minimatch": "^11.0.1"
   }
 }

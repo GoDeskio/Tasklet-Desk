@@ -1,0 +1,70 @@
+{
+  "expo": {
+    "name": "Tasklets by: GoDesk",
+    "slug": "tasklets-by-godesk",
+    "scheme": "tasklets-godesk",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "ai.tasklet.godesk.mobile",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": ["tel", "sms"],
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": false,
+          "NSAllowsLocalNetworking": false
+        }
+      }
+    },
+    "android": {
+      "package": "ai.tasklet.godesk.mobile",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#0E1B2A",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.READ_CALL_LOG",
+        "android.permission.WRITE_CALL_LOG",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_SMS",
+        "android.permission.RECEIVE_SMS",
+        "android.permission.SEND_SMS",
+        "android.permission.READ_PHONE_STATE",
+        "android.permission.READ_PHONE_NUMBERS",
+        "android.permission.MANAGE_EXTERNAL_STORAGE",
+        "android.permission.QUERY_ALL_PACKAGES",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "predictiveBackGestureEnabled": true
+    },
+    "plugins": [
+      ["expo-audio", { "microphonePermission": "Allow Tasklets by: GoDesk to use the microphone for a short test you start.", "enableBackgroundRecording": false, "enableBackgroundPlayback": false }],
+      ["expo-camera", { "cameraPermission": "Allow Tasklets by: GoDesk to show a camera preview and capture a temporary photo you request.", "microphonePermission": "Allow Tasklets by: GoDesk to record a short microphone test you start.", "recordAudioAndroid": false }],
+      ["expo-contacts", { "contactsPermission": "Allow Tasklets by: GoDesk to display contact names on this device when you request it." }],
+      ["expo-location", { "locationWhenInUsePermission": "Allow Tasklets by: GoDesk to show one current location reading when you request it.", "locationAlwaysAndWhenInUsePermission": false, "locationAlwaysPermission": false, "motionUsagePermission": false, "locationFullAccuracyPermission": false, "isAndroidMotionActivityEnabled": false, "isAndroidBackgroundLocationEnabled": false, "isIosBackgroundLocationEnabled": false }],
+      "expo-notifications",
+      ["expo-secure-store", { "configureAndroidBackup": true }],
+      ["expo-splash-screen", {
+        "image": "./assets/splash-icon.png",
+        "imageWidth": 220,
+        "resizeMode": "contain",
+        "backgroundColor": "#0E1B2A",
+        "dark": {
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#0E1B2A"
+        }
+      }]
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
