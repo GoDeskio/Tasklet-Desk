@@ -23,3 +23,8 @@ test('sensitive capabilities stay narrow and OS mediated', () => {
   assert.equal(config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-camera')[1].recordAudioAndroid, false);
   assert.equal(config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-audio')[1].enableBackgroundRecording, false);
 });
+
+test('dashboard OAuth popups stay in the WebView session', async () => {
+  const appSource = await readFile(new URL('../App.tsx', import.meta.url), 'utf8');
+  assert.match(appSource, /setSupportMultipleWindows=\{false\}/);
+});
