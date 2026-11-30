@@ -9,6 +9,7 @@ test('mobile branding and platform identifiers are configured', () => {
   assert.equal(config.ios.bundleIdentifier, config.android.package);
   assert.equal(config.orientation, 'default');
   assert.ok(config.icon && config.web.favicon);
+  assert.ok(config.plugins.some((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-secure-store'));
   assert.equal(config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1].backgroundColor, '#0E1B2A');
 });
 
@@ -24,7 +25,14 @@ test('sensitive capabilities stay narrow and OS mediated', () => {
   assert.equal(config.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-audio')[1].enableBackgroundRecording, false);
 });
 
-test('dashboard OAuth popups stay in the WebView session', async () => {
+test('Tasklet screens are native and do not embed the hosted dashboard', async () => {
   const appSource = await readFile(new URL('../App.tsx', import.meta.url), 'utf8');
-  assert.match(appSource, /setSupportMultipleWindows=\{false\}/);
+  const nativeScreen = await readFile(new URL('../src/NativeDashboard.tsx', import.meta.url), 'utf8');
+  const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.match(appSource, /<NativeDashboard/);
+  assert.doesNotMatch(appSource, /react-native-webview|tasklet\.ai\/login/);
+  assert.equal('react-native-webview' in packageJson.dependencies, false);
+  assert.match(nativeScreen, /connectTaskletAccount/);
+  assert.ok(packageJson.dependencies['expo-secure-store']);
+  assert.ok(packageJson.dependencies['@modelcontextprotocol/client']);
 });

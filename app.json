@@ -51,6 +51,7 @@
       ["expo-contacts", { "contactsPermission": "Allow Tasklets by: GoDesk to display contact names on this device when you request it." }],
       ["expo-location", { "locationWhenInUsePermission": "Allow Tasklets by: GoDesk to show one current location reading when you request it.", "locationAlwaysAndWhenInUsePermission": false, "locationAlwaysPermission": false, "motionUsagePermission": false, "locationFullAccuracyPermission": false, "isAndroidMotionActivityEnabled": false, "isAndroidBackgroundLocationEnabled": false, "isIosBackgroundLocationEnabled": false }],
       "expo-notifications",
+      ["expo-secure-store", { "configureAndroidBackup": true }],
       ["expo-splash-screen", {
         "image": "./assets/splash-icon.png",
         "imageWidth": 220,
