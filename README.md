@@ -1,23 +1,24 @@
-# Tasklets by: GoDesk — mobile companion
+# Tasklets by: GoDesk — native mobile client
 
-Cross-platform Expo / React Native companion for Android and iPhone. The Dashboard opens the hosted Tasklet service; this repository does not implement a new Tasklet backend or reproduce private cloud APIs.
+This Expo / React Native project is being changed from a hosted-dashboard WebView into a native client for Tasklet’s remote MCP service (`https://api.tasklet.ai/mcp`). The mobile UI, navigation, action forms, device-access screens, settings, and account-workspace switcher are native React Native views; the hosted Tasklet website is not embedded.
 
-## What this app does
+## Sign-in and account storage
 
-- Opens the real Tasklet dashboard in a guarded HTTPS WebView; known sign-in providers remain available for authentication.
-- Offers responsive navigation, light/dark themes, device-local workspace labels, and a local activity log.
-- Provides explicit, user-started OS permission flows for a camera preview, short microphone test, speaker tone, selected documents, contact names, one-time foreground location, and local notifications.
-- Hands off phone calls and SMS to the system dialer/composer. It does not silently place calls or send messages.
-- Stores preferences and the minimal activity log on the device. No captured media, selected file, contact, location, or activity data is sent to Tasklet by this app.
+- Sign-in is started through Tasklet’s MCP OAuth flow in the operating system’s secure browser session. The app does not collect Tasklet or Google passwords.
+- OAuth client registration, tokens, PKCE verifier, discovery data, and OAuth state are kept in `expo-secure-store`, namespaced to the selected account workspace. Non-secret labels and appearance settings stay in AsyncStorage.
+- The OAuth callback uses the app scheme `tasklets-godesk://oauth/callback`. The callback state and app-link host/path are checked before the MCP client exchanges the authorization code.
+- The MCP SDK's PKCE flow needs secure random bytes and SHA-256. The app installs a small Web Crypto compatibility surface backed by Expo's native crypto module before loading the SDK; this has passed TypeScript and Metro export checks but is not yet verified in a device runtime.
+- Account workspaces have separate local credentials. Existing WebView cookies are not migrated; each account must authorize once in its workspace.
+- “Sign out” closes the connection and deletes this app’s local credentials. This code does not establish that the Tasklet authorization service revokes the server-side grant; users can manage that separately in Tasklet Settings → Connections.
 
-## Important platform limits
+## Native Tasklet surface and limits
 
-Permissions are scoped to this mobile app; they do not grant access to Tasklet cloud agents. iOS and Android do not permit an ordinary companion app to silently control other apps, enumerate all installed apps, read the SMS inbox/call history, use arbitrary all-files access, or remotely control the device. File access is limited to user-selected documents; no private-LAN scan or network firewall feature is included. Screen sharing requires a separate OS-mediated flow and is not included here.
+After connection, the app lists actions exposed to the account by Tasklet’s MCP service and builds native input forms from each action’s schema. Results are shown in the app. Tasklet controls which agents are accessible; calls use those agents’ existing permissions and may consume credits or require approval.
 
-Workspace names are labels stored on this device—not separate authenticated sessions. The dashboard WebView shares its sign-in cookies, so sign out before switching accounts. Cloud Tasklet data follows the Tasklet account when signed into that account on another device. Agent-wide memory and scheduled summaries are Tasklet platform features, not implemented by this app.
+This is not full parity with the Tasklet website. Native agent/thread navigation, chat history, automations, settings, and other screens must only be claimed when the MCP service exposes those operations and this app implements them. The current generic action explorer is a native client surface, not a recreation of every hosted dashboard feature.
 
-## Run and verify
+Device permissions remain user-started and OS-mediated. They do not grant a cloud agent access to phone data. The app cannot silently install or update itself; Android distribution/update behavior must use a supported Play Store or user-confirmed signed APK path. iPhone installation and updates require Apple signing and TestFlight/App Store distribution.
 
-Use Node.js and npm, then run `npm ci`, `npm run typecheck`, `npm test`, and `npm run export`. `npm run export` checks native Android and iOS JavaScript bundles; it is not an installable IPA/APK and does not replace testing on real devices. Native builds require Android SDK tooling or Xcode. An iPhone-distributable IPA requires Apple signing credentials and provisioning; those credentials are not included in this source.
+## Verification
 
-Before release, test sign-in/SSO and all permission-denial and permission-revocation paths on supported Android and iOS devices, and complete store privacy disclosures and review.
+Run `npm ci`, `npm run typecheck`, `npm test`, and `npm run export`. Native builds require Android SDK tooling or Xcode. JavaScript export and CI packaging do not prove that OAuth redirects work against Tasklet, an account remains signed in after process restart, logout revokes server-side access, or the app works on a physical device. Those behaviors require live Tasklet authorization and on-device testing. No native app release should be described as verified before those checks pass.

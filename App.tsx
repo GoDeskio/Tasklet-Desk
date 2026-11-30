@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Crypto from 'expo-crypto';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState, useAudioPlayer } from 'expo-audio';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Contacts from 'expo-contacts';
@@ -7,8 +8,6 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
-import * as WebBrowser from 'expo-web-browser';
-import WebView from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -17,7 +16,8 @@ import {
   TextInput, useWindowDimensions, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { isTrustedDashboardUrl } from './src/security.mjs';
+import { NativeDashboard } from './src/NativeDashboard';
+import { removeSavedTaskletWorkspace } from './src/native-tasklet';
 
 type Tab = 'dashboard' | 'access' | 'activity' | 'settings';
 type Workspace = { id: string; name: string };
@@ -27,7 +27,6 @@ type DocItem = { name: string; size?: number | null; mimeType?: string | null };
 const STORE = { workspaces: 'tbg:workspaces:v1', active: 'tbg:active:v1', theme: 'tbg:theme:v1', audit: 'tbg:audit:v1' };
 const BRAND = '#0E1B2A';
 const ACCENT = '#A6E0CE';
-const AUTH_HOSTS = new Set(['accounts.google.com', 'github.com', 'login.microsoftonline.com', 'login.live.com', 'appleid.apple.com']);
 const tabs: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: 'grid-outline' },
   { id: 'access', label: 'Device access', icon: 'shield-checkmark-outline' },
@@ -49,11 +48,9 @@ export default function App() {
   const [workspaceModal, setWorkspaceModal] = useState(false);
   const [workspaceName, setWorkspaceName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [webNonce, setWebNonce] = useState(0);
   const [audit, setAudit] = useState<AuditItem[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
-  const [dashboardState, setDashboardState] = useState<'not-opened' | 'loading' | 'ready' | 'error'>('not-opened');
   const palette = dark ? colors.dark : colors.light;
   const activeWorkspace = workspaces.find((item) => item.id === activeId) ?? workspaces[0];
 
@@ -95,27 +92,25 @@ export default function App() {
     try {
       if (editingId) await saveWorkspaces(workspaces.map((item) => item.id === editingId ? { ...item, name } : item));
       else {
-        if (workspaces.length >= 12) { setError('You can keep up to 12 workspace labels on this device.'); return; }
-        const added = { id: `ws-${Date.now()}`, name };
+        if (workspaces.length >= 12) { setError('You can keep up to 12 account workspaces on this device.'); return; }
+        const added = { id: `ws-${Crypto.randomUUID()}`, name };
         await saveWorkspaces([...workspaces, added], added.id);
-        setWebNonce((n) => n + 1);
       }
       setWorkspaceModal(false);
-      await record(editingId ? 'Workspace renamed' : 'Workspace added', 'completed', 'Device-local label');
+      await record(editingId ? 'Account workspace renamed' : 'Account workspace added', 'completed', 'Session stays isolated on this device');
     } catch (err) { setError(friendlyError(err)); }
   };
   const switchWorkspace = async (item: Workspace) => {
-    if (item.id === activeId) { openWorkspaceEditor(item); return; }
-    Alert.alert('Switch workspace label?', 'All labels share the same Tasklet browser session. To use another Tasklet account, first sign out in the dashboard, then switch labels and sign in to the other account.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Switch', onPress: () => { void saveWorkspaces(workspaces, item.id).then(() => { setTab('dashboard'); setWebNonce((n) => n + 1); void record('Workspace switched', 'completed', item.name); }); } },
-    ]);
+    if (item.id === activeId) return;
+    await saveWorkspaces(workspaces, item.id);
+    setTab('dashboard');
+    await record('Account workspace switched', 'completed', item.name);
   };
   const removeWorkspace = (item: Workspace) => {
-    if (workspaces.length < 2) { setError('Keep at least one workspace label on this device.'); return; }
-    Alert.alert('Remove workspace label?', `Remove “${item.name}” from this device? This does not delete the Tasklet account or cloud data.`, [
+    if (workspaces.length < 2) { setError('Keep at least one account workspace on this device.'); return; }
+    Alert.alert('Remove account workspace?', `Remove “${item.name}” and its locally saved sign-in from this device? This does not delete the Tasklet account or cloud data.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => { const next = workspaces.filter((w) => w.id !== item.id); const active = activeId === item.id ? next[0].id : activeId; void saveWorkspaces(next, active).then(() => record('Workspace removed', 'completed', 'Device-local label')); } },
+      { text: 'Remove', style: 'destructive', onPress: () => { void (async () => { const next = workspaces.filter((w) => w.id !== item.id); const active = activeId === item.id ? next[0].id : activeId; await removeSavedTaskletWorkspace(item.id); await saveWorkspaces(next, active); await record('Account workspace removed', 'completed', 'Local credentials erased'); })().catch((err) => setError(friendlyError(err))); } },
     ]);
   };
 
@@ -132,9 +127,9 @@ export default function App() {
           <Pressable onPress={() => void changeTheme()} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel={`Switch to ${dark ? 'light' : 'dark'} mode`}><Ionicons name={dark ? 'sunny-outline' : 'moon-outline'} size={21} color="#E5F1F5" /></Pressable>
         </View>
         <View style={styles.headerLower}>
-          <Pressable style={styles.workspaceButton} onPress={() => { Alert.alert('Workspace labels', 'Choose a local label. All labels share the same Tasklet sign-in; sign out in Tasklet before switching to another account.', [...workspaces.map((w) => ({ text: `${w.id === activeId ? '✓ ' : ''}${w.name}`, onPress: () => void switchWorkspace(w) })), { text: 'Add label', onPress: () => openWorkspaceEditor() }, { text: 'Cancel', style: 'cancel' }]); }} accessibilityRole="button" accessibilityLabel={`Active workspace label: ${activeWorkspace?.name}`}>
+          <Pressable style={styles.workspaceButton} onPress={() => { Alert.alert('Account workspaces', 'Each workspace has separate saved Tasklet OAuth credentials on this device.', [...workspaces.map((w) => ({ text: `${w.id === activeId ? '✓ ' : ''}${w.name}`, onPress: () => void switchWorkspace(w) })), { text: 'Add account workspace', onPress: () => openWorkspaceEditor() }, { text: 'Cancel', style: 'cancel' }]); }} accessibilityRole="button" accessibilityLabel={`Active account workspace: ${activeWorkspace?.name}`}>
             <View style={styles.avatar}><Text style={styles.avatarText}>{(activeWorkspace?.name ?? 'T').slice(0, 1).toUpperCase()}</Text></View>
-            <View><Text style={styles.workspaceName}>{activeWorkspace?.name ?? 'Personal'}</Text><Text style={styles.workspaceSub}>Local label · shared sign-in</Text></View>
+            <View><Text style={styles.workspaceName}>{activeWorkspace?.name ?? 'Personal'}</Text><Text style={styles.workspaceSub}>Account workspace · separate sign-in</Text></View>
             <Ionicons name="chevron-down" size={16} color="#CFD8E2" />
           </Pressable>
           <Pressable onPress={() => openWorkspaceEditor(activeWorkspace)} accessibilityRole="button" accessibilityLabel="Edit active workspace" style={styles.smallHeaderAction}><Ionicons name="pencil-outline" size={17} color="#CFD8E2" /></Pressable>
@@ -143,24 +138,17 @@ export default function App() {
 
       {wide && <View style={[styles.rail, { backgroundColor: palette.surface, borderColor: palette.border }]}>{tabs.map((item) => <NavItem key={item.id} item={item} active={tab === item.id} palette={palette} onPress={() => setTab(item.id)} vertical />)}</View>}
       <View style={styles.contentColumn}>
-        <View style={[styles.pageHeading, { borderBottomColor: palette.border }]}><View><Text style={[styles.kicker, { color: palette.muted }]}>TASKLETS BY: GODESK</Text><Text style={[styles.pageTitle, { color: palette.text }]}>{tabs.find((t) => t.id === tab)?.label}</Text></View><View style={styles.onlinePill}><View style={[styles.onlineDot, { backgroundColor: dashboardState === 'ready' ? '#47B798' : dashboardState === 'error' ? '#D16868' : '#8797A6' }]} /><Text style={[styles.onlineText, { color: palette.muted }]}>{dashboardState === 'ready' ? 'Page loaded' : dashboardState === 'loading' ? 'Connecting…' : dashboardState === 'error' ? 'Not connected' : 'Tasklet'}</Text></View></View>
+        <View style={[styles.pageHeading, { borderBottomColor: palette.border }]}><View><Text style={[styles.kicker, { color: palette.muted }]}>TASKLETS BY: GODESK</Text><Text style={[styles.pageTitle, { color: palette.text }]}>{tabs.find((t) => t.id === tab)?.label}</Text></View><View style={styles.onlinePill}><View style={[styles.onlineDot, { backgroundColor: tab === 'dashboard' ? '#47B798' : '#8797A6' }]} /><Text style={[styles.onlineText, { color: palette.muted }]}>{tab === 'dashboard' ? 'Native client' : 'On device'}</Text></View></View>
         {!!error && <Pressable onPress={() => setError('')} style={[styles.errorBanner, { backgroundColor: palette.errorBg }]}><Ionicons name="alert-circle-outline" size={18} color="#C95252" /><Text style={{ color: palette.text, flex: 1 }}>{error}</Text><Ionicons name="close" size={18} color={palette.muted} /></Pressable>}
-        {tab === 'dashboard' && <View style={styles.webContainer}><WebView key={`${activeId}-${webNonce}`} source={{ uri: 'https://tasklet.ai/login' }} originWhitelist={['https://*']} javaScriptEnabled domStorageEnabled sharedCookiesEnabled thirdPartyCookiesEnabled setSupportMultipleWindows={false} startInLoadingState renderLoading={() => <View style={[styles.webLoading, { backgroundColor: palette.bg }]}><ActivityIndicator color={ACCENT} /><Text style={{ color: palette.muted, marginTop: 10 }}>Opening Tasklet securely…</Text></View>} onLoadStart={() => setDashboardState('loading')} onLoadEnd={() => setDashboardState('ready')} onShouldStartLoadWithRequest={(request) => {
-          let requestHost = ''; try { requestHost = new URL(request.url).hostname.toLowerCase(); } catch { return false; }
-          if (isTrustedDashboardUrl(request.url) || AUTH_HOSTS.has(requestHost)) return true;
-          if (request.url.startsWith('https://')) void Linking.openURL(request.url).catch(() => setError('Could not open that link.'));
-          return false;
-        }} onError={(event) => { setDashboardState('error'); setError(`Tasklet did not load: ${event.nativeEvent.description}`); }} onHttpError={(event) => { if (event.nativeEvent.statusCode >= 400) setDashboardState('error'); }} />
-          <View style={[styles.dashboardNote, { backgroundColor: palette.surface }]}><Ionicons name="lock-closed-outline" size={15} color={palette.muted} /><Text style={[styles.noteText, { color: palette.muted }]}>Real Tasklet dashboard · sign-in remains with Tasklet</Text><Pressable onPress={() => void WebBrowser.openBrowserAsync('https://tasklet.ai/login')}><Text style={styles.openWeb}>Open in browser</Text></Pressable></View>
-        </View>}
+        {tab === 'dashboard' && <NativeDashboard key={activeId} workspaceId={activeId} workspaceName={activeWorkspace?.name ?? 'Personal'} palette={palette} />}
         {tab === 'access' && <DeviceAccess palette={palette} record={record} setError={setError} />}
         {tab === 'activity' && <ScrollView contentContainerStyle={styles.pageContent}>{audit.length === 0 ? <EmptyCard palette={palette} title="No device activity yet" body="When you grant a capability or run a local test, a privacy-minimal entry appears here." /> : audit.map((entry, i) => <View key={`${entry.at}-${i}`} style={[styles.auditCard, { backgroundColor: palette.surface, borderColor: palette.border }]}><View style={[styles.auditDot, { backgroundColor: entry.outcome === 'failed' || entry.outcome === 'blocked' ? '#D16868' : ACCENT }]} /><View style={{ flex: 1 }}><Text style={[styles.auditTitle, { color: palette.text }]}>{entry.action}</Text><Text style={[styles.auditDetail, { color: palette.muted }]}>{entry.detail}</Text><Text style={[styles.auditTime, { color: palette.muted }]}>{new Date(entry.at).toLocaleString()}</Text></View></View>)}</ScrollView>}
         {tab === 'settings' && <ScrollView contentContainerStyle={styles.pageContent}>
           <InfoCard palette={palette} icon="color-palette-outline" title="Appearance" detail={`Current: ${dark ? 'Dark navy' : 'Light slate'}. Your choice stays on this device.`}><Pressable style={styles.actionButton} onPress={() => void changeTheme()}><Ionicons name={dark ? 'sunny-outline' : 'moon-outline'} size={17} color={BRAND} /><Text style={styles.actionButtonText}>Switch to {dark ? 'light' : 'dark'} mode</Text></Pressable></InfoCard>
-          <InfoCard palette={palette} icon="people-outline" title="Workspace labels" detail="Up to 12 labels are stored on this device. They do not create separate account sessions: all labels share the same Tasklet sign-in. Your Tasklet cloud data follows that account across devices; local preferences and permissions do not.">
+          <InfoCard palette={palette} icon="people-outline" title="Account workspaces" detail="Up to 12 account workspaces can be stored on this device. Each workspace has its own OAuth client state and tokens in operating-system secure storage. Your Tasklet account and cloud work remain hosted by Tasklet and are not copied between accounts.">
             {workspaces.map((w) => <View key={w.id} style={styles.workspaceRow}><Text style={[styles.workspaceRowName, { color: palette.text }]}>{w.name}{w.id === activeId ? ' · active' : ''}</Text><Pressable onPress={() => openWorkspaceEditor(w)} accessibilityLabel={`Rename ${w.name}`}><Ionicons name="pencil-outline" size={17} color={palette.muted} /></Pressable><Pressable onPress={() => removeWorkspace(w)} accessibilityLabel={`Remove ${w.name}`}><Ionicons name="trash-outline" size={17} color="#C95252" /></Pressable></View>)}
-            <Pressable style={styles.actionButton} onPress={() => openWorkspaceEditor()}><Ionicons name="add" size={18} color={BRAND} /><Text style={styles.actionButtonText}>Add workspace</Text></Pressable>
-            <Text style={[styles.smallDisclosure, { color: palette.muted }]}>Mobile WebView sessions share cookies: sign out in Tasklet before switching accounts. Workspace labels do not isolate or sync sign-ins.</Text>
+            <Pressable style={styles.actionButton} onPress={() => openWorkspaceEditor()}><Ionicons name="add" size={18} color={BRAND} /><Text style={styles.actionButtonText}>Add account workspace</Text></Pressable>
+            <Text style={[styles.smallDisclosure, { color: palette.muted }]}>Older browser-cookie sign-ins are not migrated. The first connection in each workspace must complete Tasklet’s OAuth approval in the system browser.</Text>
           </InfoCard>
           <InfoCard palette={palette} icon="cloud-outline" title="Cloud work and memory" detail="Tasklet hosts your agents, threads, and account data. Agent-wide memory and scheduled daily summaries are managed in Tasklet, not by this app." />
           <InfoCard palette={palette} icon="shield-checkmark-outline" title="Privacy boundaries" detail="This app requests only foreground, user-triggered access. It does not send contacts, location, recordings, selected files, or audit entries to Tasklet.">
@@ -173,7 +161,7 @@ export default function App() {
     </View>
     <Modal transparent visible={workspaceModal} animationType="fade" onRequestClose={() => setWorkspaceModal(false)}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalWrap}><Pressable style={styles.modalScrim} onPress={() => setWorkspaceModal(false)} /><View style={[styles.modalCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-        <Text style={[styles.modalTitle, { color: palette.text }]}>{editingId ? 'Rename workspace label' : 'Add workspace label'}</Text><Text style={[styles.modalBody, { color: palette.muted }]}>This name is stored on this device. It does not create or isolate a Tasklet account session.</Text>
+        <Text style={[styles.modalTitle, { color: palette.text }]}>{editingId ? 'Rename account workspace' : 'Add account workspace'}</Text><Text style={[styles.modalBody, { color: palette.muted }]}>Each workspace has its own Tasklet sign-in. Choose a name you can use to distinguish accounts on this device.</Text>
         <TextInput style={[styles.textInput, { color: palette.text, borderColor: palette.border }]} value={workspaceName} onChangeText={setWorkspaceName} placeholder="e.g. Work or Personal" placeholderTextColor={palette.muted} maxLength={40} autoFocus accessibilityLabel="Workspace name" />
         <View style={styles.modalButtons}><Pressable onPress={() => setWorkspaceModal(false)} style={[styles.cancelButton, { borderColor: palette.border }]}><Text style={{ color: palette.text }}>Cancel</Text></Pressable><Pressable onPress={() => void saveWorkspace()} style={styles.primaryButton}><Text style={styles.primaryButtonText}>{editingId ? 'Save name' : 'Add'}</Text></Pressable></View>
       </View></KeyboardAvoidingView>
