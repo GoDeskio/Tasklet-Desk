@@ -15,9 +15,13 @@ This Expo / React Native project is being changed from a hosted-dashboard WebVie
 
 After connection, the app lists actions exposed to the account by Tasklet’s MCP service and builds native input forms from each action’s schema. Results are shown in the app. Tasklet controls which agents are accessible; calls use those agents’ existing permissions and may consume credits or require approval.
 
+Before any remote action call, the user must confirm in a separate OS-native confirmation prompt. Optional fields are omitted unless explicitly entered or selected; required values, booleans, enum choices, JSON objects/arrays, and integers are validated locally. The device activity log records the action name and outcome but never form inputs or results. This local confirmation does not replace any approval enforced by Tasklet or an agent.
+
 This is not full parity with the Tasklet website. Native agent/thread navigation, chat history, automations, settings, and other screens must only be claimed when the MCP service exposes those operations and this app implements them. The current generic action explorer is a native client surface, not a recreation of every hosted dashboard feature.
 
-Device permissions remain user-started and OS-mediated. They do not grant a cloud agent access to phone data. The app cannot silently install or update itself; Android distribution/update behavior must use a supported Play Store or user-confirmed signed APK path. iPhone installation and updates require Apple signing and TestFlight/App Store distribution.
+Device permissions remain user-started and OS-mediated. They do not grant a cloud agent access to phone data. The device-access page links to operating-system app settings so users can review or revoke grants. Activity is stored locally and capped at 100 entries; it is not a complete cloud-agent audit log. Files are selected through the system picker; Android additionally supports user-selected folders for a local count-only test. Folder selection is not implemented on iPhone in this build.
+
+The app cannot silently install or update itself; Android distribution/update behavior must use a supported Play Store or user-confirmed signed APK path. iPhone installation and updates require Apple signing and TestFlight/App Store distribution. The CI Android APK is debug-key-signed for testing and is not a dependable update channel. The iPhone CI output is an unsigned Simulator-only app, not an iPhone installer. Do not uninstall an existing app to bypass an upgrade-signature conflict; stable signing and a supported distribution channel must be configured and tested first.
 
 ## Verification
 

@@ -33,6 +33,11 @@ test('Tasklet screens are native and do not embed the hosted dashboard', async (
   assert.doesNotMatch(appSource, /react-native-webview|tasklet\.ai\/login/);
   assert.equal('react-native-webview' in packageJson.dependencies, false);
   assert.match(nativeScreen, /connectTaskletAccount/);
+  assert.match(nativeScreen, /Confirm Tasklet action/);
+  assert.match(nativeScreen, /onAudit/);
+  assert.match(appSource, /openPermissionSettings/);
+  assert.match(appSource, /StorageAccessFramework/);
+  assert.match(appSource, /15_000/);
   assert.ok(packageJson.dependencies['expo-secure-store']);
   assert.ok(packageJson.dependencies['@modelcontextprotocol/client']);
 });

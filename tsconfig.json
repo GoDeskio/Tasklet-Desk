@@ -9,6 +9,7 @@
     "src/NativeDashboard.tsx",
     "src/crypto-polyfill.ts",
     "src/native-tasklet.ts",
-    "src/native-auth-utils.d.mts"
+    "src/native-auth-utils.d.mts",
+    "src/native-action-utils.d.mts"
   ]
 }
